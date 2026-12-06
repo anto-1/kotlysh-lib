@@ -46,15 +46,15 @@ object RuntimeSpecs {
                 // syntax error or unfinished quote, here-document or compound
                 // command fails this dispatch instead of consuming the
                 // completion bookkeeping that follows.
-                append("builtin eval '")
+                append("\\builtin eval '")
                 for (character in script) {
                     if (character == '\'') append("'\\''") else append(character)
                 }
                 appendLine("'")
                 appendLine("$status=$?")
-                appendLine("builtin printf '%s:%s\\n' '$marker' \"\$$status\"")
-                appendLine("builtin printf '%s:%s\\n' '$marker' \"\$$status\" >&2")
-                appendLine("builtin unset $status")
+                appendLine("\\builtin printf '%s:%s\\n' '$marker' \"\$$status\"")
+                appendLine("\\builtin printf '%s:%s\\n' '$marker' \"\$$status\" >&2")
+                appendLine("\\builtin unset '$status'")
             }
         },
     )

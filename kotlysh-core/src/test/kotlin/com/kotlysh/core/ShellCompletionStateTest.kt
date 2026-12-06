@@ -46,6 +46,22 @@ class ShellCompletionStateTest {
     }
 
     @Test
+    fun `Shell builtin alias stays available without intercepting completion framing`(): Unit = runBlocking {
+        sh {
+            val defined = "shopt -s expand_aliases\nalias builtin='echo user-builtin '"(timeout = 2.seconds)
+            assertTrue(defined.ok, defined.stderrText)
+            val invoked = "builtin printf payload"(timeout = 2.seconds)
+            assertTrue(invoked.ok, invoked.stderrText)
+            assertEquals(listOf("user-builtin printf payload"), invoked.stdout)
+            val failed = "false"(timeout = 2.seconds)
+            assertEquals(1, failed.exitCode)
+            assertFalse(failed.timedOut)
+            assertTrue("unalias builtin; shopt -u expand_aliases"(timeout = 2.seconds).ok)
+            assertEquals(listOf("ok"), "builtin printf '%s' ok"(timeout = 2.seconds).stdout)
+        }
+    }
+
+    @Test
     fun `Shell readonly status-shaped user variable cannot falsify success`(): Unit = runBlocking {
         val trace = RuntimeTraceBuffer()
         withRuntimeTrace(trace) {
