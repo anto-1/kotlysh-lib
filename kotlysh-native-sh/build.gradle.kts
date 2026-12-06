@@ -14,6 +14,10 @@ kotlin {
             definitionFile.set(project.file("src/nativeInterop/cinterop/nativeProcess.def"))
             includeDirs("src/nativeInterop/cinterop")
         }
+        // Drop unused default platform.posix links such as libcrypt.so.1 on modern Linux distros.
+        binaries.configureEach {
+            linkerOpts("--as-needed")
+        }
     }
 
     val androidTargets = mutableListOf(androidNativeArm64("androidNativeArm64"))
