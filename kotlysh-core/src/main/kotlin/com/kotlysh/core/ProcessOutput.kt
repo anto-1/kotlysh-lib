@@ -1,8 +1,10 @@
 package com.kotlysh.core
 
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.Closeable
 import java.io.IOException
 import java.io.InputStream
@@ -54,6 +56,18 @@ internal suspend fun readOwnedProcessText(
         bytes.compact()
     }
 
+    val exited = process.exitSignal()
+    var pollDelayMs = MIN_OUTPUT_POLL_DELAY_MS
+
+    suspend fun pauseWhileAlive() {
+        if (exited.isCompleted) {
+            delay(pollDelayMs)
+        } else {
+            withTimeoutOrNull(pollDelayMs) { exited.await() }
+        }
+        pollDelayMs = (pollDelayMs * 2).coerceAtMost(MAX_OUTPUT_POLL_DELAY_MS)
+    }
+
     val closeAfterRootExit = Closeable { if (!process.isAlive) input.close() }
     closeAfterRootExit.use {
         var bytesRemainingAtExit: Int? = null
@@ -75,7 +89,7 @@ internal suspend fun readOwnedProcessText(
                     if (bytesRemainingAtExit < 0) break
                     continue
                 }
-                delay(10)
+                pauseWhileAlive()
                 continue
             }
             val size = nativeRead {
@@ -83,9 +97,10 @@ internal suspend fun readOwnedProcessText(
             }
             if (size < 0) break
             if (size == 0) {
-                delay(10)
+                pauseWhileAlive()
                 continue
             }
+            pollDelayMs = MIN_OUTPUT_POLL_DELAY_MS
             bytes.position(bytes.position() + size)
             bytesRemainingAtExit = bytesRemainingAtExit?.minus(size)
             decode(endOfInput = false)
@@ -98,4 +113,17 @@ internal suspend fun readOwnedProcessText(
             if (!result.isOverflow) break
         }
     }
+}
+
+private const val MIN_OUTPUT_POLL_DELAY_MS = 1L
+private const val MAX_OUTPUT_POLL_DELAY_MS = 10L
+
+internal fun Process.exitSignal(): CompletableDeferred<Unit> {
+    val exited = CompletableDeferred<Unit>()
+    if (!isAlive) {
+        exited.complete(Unit)
+    } else {
+        onExit().whenComplete { _, _ -> exited.complete(Unit) }
+    }
+    return exited
 }

@@ -1,6 +1,7 @@
 package com.kotlysh.core
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
@@ -90,21 +91,21 @@ private suspend fun runExec(
                 }
             }
             val collected = ExecOutputCollector(limits, ::deliver)
+            val wakeup = process.exitSignal()
 
             val stdoutReader = async(Dispatchers.IO) {
-                readExecOutput(process, process.inputStream, terminating, collected, RuntimeStream.Stdout)
+                readExecOutput(process, process.inputStream, terminating, collected, wakeup, RuntimeStream.Stdout)
             }
             val stderrReader = async(Dispatchers.IO) {
-                readExecOutput(process, process.errorStream, terminating, collected, RuntimeStream.Stderr)
+                readExecOutput(process, process.errorStream, terminating, collected, wakeup, RuntimeStream.Stderr)
             }
             suspend fun complete(): Boolean {
                 while (true) {
                     tracker.capture()
                     if (collected.outputLimited) return false
                     if (!process.isAlive) break
-                    // Release the ordinary IO permit so both readers and their
-                    // streaming consumers can run while the process is alive.
-                    delay(50)
+                    // Release the ordinary IO permit while alive, waking immediately on exit or output limit.
+                    if (wakeup.isCompleted) delay(1) else withTimeoutOrNull(50) { wakeup.await() }
                 }
                 stdoutReader.await()
                 stderrReader.await()
@@ -165,12 +166,15 @@ private suspend fun readExecOutput(
     input: java.io.InputStream,
     terminating: AtomicBoolean,
     collected: ExecOutputCollector,
+    wakeup: CompletableDeferred<Unit>,
     stream: RuntimeStream,
 ) {
     readOwnedProcessText(process, input, isTerminating = terminating::get) { text ->
         collected.consume(stream, text)
+        if (collected.outputLimited) wakeup.complete(Unit)
     }
     collected.end(stream)
+    if (collected.outputLimited) wakeup.complete(Unit)
 }
 
 internal fun configureProcessLaunch(
