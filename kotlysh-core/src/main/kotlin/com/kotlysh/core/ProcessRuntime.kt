@@ -453,6 +453,9 @@ class ProcessRuntime(
                     val child = process
                     requests.close()
                     writerJob?.cancel()
+                    // Give an idle writer a brief chance to settle so graceful close
+                    // delivers stdin EOF promptly instead of racing into the wait budget.
+                    if (!poisoned) withTimeoutOrNull(25) { writerJob?.join() }
                     try {
                         if (child != null) {
                             OwnedProcessCleanup.finish(child, { OwnedProcessCleanup.captureDescendants(child) }, graceful = !poisoned) {
