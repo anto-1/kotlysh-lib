@@ -109,4 +109,47 @@ class PythonCodecIsolationTest {
             assertTrue(runtime.isOpen)
         }
     }
+
+    @Test
+    fun `user re, math, and traceback replacements cannot break bindings, floats, or error diagnostics`(): Unit = runBlocking {
+        py {
+            assertTrue("""
+                import math, re, traceback
+                re.fullmatch = lambda *args, **kwargs: None
+                math.isfinite = lambda *args, **kwargs: False
+                traceback.print_exc = lambda *args, **kwargs: (_ for _ in ()).throw(RuntimeError('user traceback'))
+            """(timeout = 5.seconds).ok)
+            assertEquals(3.5, eval<Double>("value + 1.0", "value" to value(2.5)))
+            assertEquals(42, eval<Int>("item", "item" to value(42)))
+            assertFailsWith<RuntimeCallException> { eval<JsonElement>("float('nan')") }
+            val failure = assertFailsWith<RuntimeCallException> { eval<JsonElement>("1 / 0") }
+            assertEquals("ZeroDivisionError", failure.errorType)
+            assertTrue(failure.execution.stderrText.contains("ZeroDivisionError"))
+            assertFalse(failure.execution.processExited)
+            assertTrue(runtime.isOpen)
+        }
+    }
+
+    @Test
+    fun `Python driver rejects boolean and float protocol versions while staying reusable`(): Unit = runBlocking {
+        for (versionLiteral in listOf("true", "1.0")) {
+            var overrideVersion = true
+            val wrapper = checkNotNull(RuntimeSpecs.Python.requestWrapper)
+            val spec = RuntimeSpecs.Python.copy(requestWrapper = { request, marker ->
+                val wire = wrapper(request, marker)
+                if (overrideVersion) {
+                    overrideVersion = false
+                    wire.replace("\"version\":1", "\"version\":$versionLiteral")
+                } else wire
+            })
+            runtime(spec) {
+                val scope = StructuredRuntimeScope(coroutineContext, RuntimeContext(runtime))
+                val failure = assertFailsWith<RuntimeCallException>(versionLiteral) { scope.eval<Int>("42") }
+                assertEquals("ValueError", failure.errorType)
+                assertFalse(failure.execution.processExited)
+                assertEquals(42, scope.eval<Int>("42"))
+                assertTrue(runtime.isOpen)
+            }
+        }
+    }
 }

@@ -20,6 +20,9 @@ BASE64_ENCODE = base64.b64encode
 COMPILE = compile
 EXECUTE = exec
 EVALUATE = eval
+IS_FINITE = math.isfinite
+BINDING_NAME_MATCH = re.compile(r"[A-Za-z_][A-Za-z0-9_]*").fullmatch
+PRINT_EXC = traceback.print_exc
 
 
 def utf8_stream(stream):
@@ -54,7 +57,7 @@ def json_value(value, active=None):
     if value is None or type(value) in (str, bool, int):
         return value
     if type(value) is float:
-        if not math.isfinite(value):
+        if not IS_FINITE(value):
             raise ValueError("JSON cannot represent non-finite numbers")
         return value
     if type(value) not in (dict, list, tuple):
@@ -84,7 +87,7 @@ def resolve(binding):
 
 @contextlib.contextmanager
 def bind(arguments):
-    if any(not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name) for name in arguments):
+    if any(not BINDING_NAME_MATCH(name) for name in arguments):
         raise ValueError("Invalid binding name")
     resolved = {name: resolve(argument) for name, argument in arguments.items()}
     absent = object()
@@ -109,7 +112,8 @@ def retain(value):
 
 
 def dispatch(message):
-    if message.get("version") != 1:
+    version = message.get("version")
+    if type(version) is not int or version != 1:
         raise ValueError("Unsupported Kotlysh protocol version")
     operation = message["op"]
     if operation == "exec":
@@ -164,7 +168,7 @@ def recover_request_marker(line):
                     after += 1
                 if after == len(line) or line[after] != '"':
                     raise ValueError("Request marker must be a string")
-                value, _ = JSON_RAW_DECODE(line, after)
+                value, end = JSON_RAW_DECODE(line, after)
                 if type(value) is not str or marker is not None:
                     raise ValueError("Invalid or duplicate request marker")
                 marker = value
@@ -196,7 +200,7 @@ for line in sys.stdin:
         status = 1
         error_type, error_message = exception_type(error), exception_message(error)
         try:
-            traceback.print_exc(file=stderr)
+            PRINT_EXC(file=stderr)
         except BaseException:
             stderr.write(error_type + ": " + error_message + "\n")
         response = {"version": 1, "kind": "error", "type": error_type, "message": error_message}
