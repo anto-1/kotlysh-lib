@@ -80,17 +80,13 @@ class RuntimeTracePayloadLimitsTest {
     }
 
     @Test
-    fun `collector character limit is positive and legacy constructors keep their default`() {
+    fun `collector character limit is positive and defaults remain finite`() {
         for (invalid in listOf(0, -1, Int.MIN_VALUE)) {
             assertFailsWith<IllegalArgumentException> { RuntimeTraceBuffer(maxCharacters = invalid) }
         }
+        assertEquals(4_096, RuntimeTraceBuffer().maxEvents)
         assertEquals(1_048_576, RuntimeTraceBuffer().maxCharacters)
         assertEquals(1_048_576, RuntimeTraceBuffer(1).maxCharacters)
-        val marker = Class.forName("kotlin.jvm.internal.DefaultConstructorMarker")
-        val legacy = RuntimeTraceBuffer::class.java.getConstructor(Integer.TYPE, Integer.TYPE, marker)
-            .newInstance(123, 1, null)
-        assertEquals(4_096, legacy.maxEvents)
-        assertEquals(1_048_576, legacy.maxCharacters)
     }
 
     @Test

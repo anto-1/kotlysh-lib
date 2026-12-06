@@ -28,7 +28,7 @@ class ScriptTextTest {
                     return 42
 
                 print(answer())
-            """().drain()
+            """().stdoutText
         }
 
         assertEquals("42", answer)

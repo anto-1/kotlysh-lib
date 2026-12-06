@@ -53,7 +53,6 @@ class StructuredErrorTraceTest {
 
     @Test
     fun `successful dispatches and raw shell failures do not invent structured errors`(): Unit = runBlocking {
-        assertTrue(RuntimeDispatchCompleted::class.java.constructors.any { it.parameterCount == 12 })
         val trace = RuntimeTraceBuffer()
         withRuntimeTrace(trace) {
             py { assertEquals(42, eval<Int>("42")) }

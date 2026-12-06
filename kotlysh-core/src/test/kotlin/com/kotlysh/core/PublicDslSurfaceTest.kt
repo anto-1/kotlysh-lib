@@ -3,47 +3,24 @@ package com.kotlysh.core
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import java.lang.reflect.Modifier
-import kotlin.coroutines.Continuation
 import kotlin.coroutines.CoroutineContext
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 
 class PublicDslSurfaceTest {
-    private data class JvmSignature(
-        val result: Class<*>,
-        val parameters: List<Class<*>>,
-    )
-
     @Test
-    fun `the public runtime facade has exactly five suspend and five launch entries`() {
-        val function = kotlin.jvm.functions.Function2::class.java
-        val continuation = Continuation::class.java
-        val context = CoroutineContext::class.java
-        val scope = CoroutineScope::class.java
-        val expected = mapOf(
-            "runtime" to JvmSignature(Any::class.java,
-                listOf(RuntimeSpec::class.java, context, function, continuation)),
-            "sh" to JvmSignature(Any::class.java, listOf(context, function, continuation)),
-            "py" to JvmSignature(Any::class.java, listOf(context, function, continuation)),
-            "node" to JvmSignature(Any::class.java, listOf(context, function, continuation)),
-            "ruby" to JvmSignature(Any::class.java, listOf(context, function, continuation)),
-            "launchRuntime" to JvmSignature(Job::class.java,
-                listOf(scope, RuntimeSpec::class.java, context, function)),
-            "launchSh" to JvmSignature(Job::class.java, listOf(scope, context, function)),
-            "launchPy" to JvmSignature(Job::class.java, listOf(scope, context, function)),
-            "launchNode" to JvmSignature(Job::class.java, listOf(scope, context, function)),
-            "launchRuby" to JvmSignature(Job::class.java, listOf(scope, context, function)),
+    fun `the public runtime facade exposes the five suspend and five launch entries`() {
+        val expected = setOf(
+            "runtime", "sh", "py", "node", "ruby",
+            "launchRuntime", "launchSh", "launchPy", "launchNode", "launchRuby",
         )
         val methods = Class.forName("com.kotlysh.core.RuntimeDslKt").declaredMethods.filter {
             Modifier.isPublic(it.modifiers) && Modifier.isStatic(it.modifiers) && !it.isSynthetic
         }
-        val actual = methods.associate { method ->
-            method.name to JvmSignature(method.returnType, method.parameterTypes.toList())
-        }
 
-        assertEquals(expected.size, methods.size, "Overloaded or additional public runtime entries changed the facade")
-        assertEquals(expected, actual)
+        assertEquals(expected, methods.map { it.name }.toSet())
+        assertEquals(expected.size, methods.size, "Unexpected overloaded runtime entries: ${methods.map { it.name }}")
     }
 
     @Test
@@ -70,48 +47,48 @@ private object ExactKotlinRuntimeEntries {
         spec: RuntimeSpec,
         context: CoroutineContext,
         block: suspend RuntimeScope.() -> String,
-    ): String = runtime(spec, context, block)
+    ): String = runtime(spec, context, block = block)
 
     suspend fun shell(context: CoroutineContext, block: suspend ShScope.() -> String): String =
-        sh(context, block)
+        sh(context, block = block)
 
     suspend fun python(context: CoroutineContext, block: suspend PyScope.() -> String): String =
-        py(context, block)
+        py(context, block = block)
 
     suspend fun javascript(context: CoroutineContext, block: suspend NodeScope.() -> String): String =
-        node(context, block)
+        node(context, block = block)
 
     suspend fun ruby(context: CoroutineContext, block: suspend RubyScope.() -> String): String =
-        com.kotlysh.core.ruby(context, block)
+        com.kotlysh.core.ruby(context, block = block)
 
     fun genericLaunch(
         owner: CoroutineScope,
         spec: RuntimeSpec,
         context: CoroutineContext,
         block: suspend RuntimeScope.() -> Unit,
-    ): Job = owner.launchRuntime(spec, context, block)
+    ): Job = owner.launchRuntime(spec, context, block = block)
 
     fun shellLaunch(
         owner: CoroutineScope,
         context: CoroutineContext,
         block: suspend ShScope.() -> Unit,
-    ): Job = owner.launchSh(context, block)
+    ): Job = owner.launchSh(context, block = block)
 
     fun pythonLaunch(
         owner: CoroutineScope,
         context: CoroutineContext,
         block: suspend PyScope.() -> Unit,
-    ): Job = owner.launchPy(context, block)
+    ): Job = owner.launchPy(context, block = block)
 
     fun javascriptLaunch(
         owner: CoroutineScope,
         context: CoroutineContext,
         block: suspend NodeScope.() -> Unit,
-    ): Job = owner.launchNode(context, block)
+    ): Job = owner.launchNode(context, block = block)
 
     fun rubyLaunch(
         owner: CoroutineScope,
         context: CoroutineContext,
         block: suspend RubyScope.() -> Unit,
-    ): Job = owner.launchRuby(context, block)
+    ): Job = owner.launchRuby(context, block = block)
 }

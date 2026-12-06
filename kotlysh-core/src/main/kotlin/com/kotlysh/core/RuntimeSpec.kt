@@ -10,41 +10,16 @@ data class RuntimeSpec(
     val name: String,
     val command: List<String>,
     val wrap: (script: String, marker: String) -> String,
-    val requestWrapper: ((request: JsonObject, marker: String) -> String)?,
+    val requestWrapper: ((request: JsonObject, marker: String) -> String)? = null,
     val jsonNumberPolicy: RuntimeJsonNumberPolicy = RuntimeJsonNumberPolicy.Json,
 ) {
-    constructor(name: String, command: List<String>, wrap: (String, String) -> String,
-                requestWrapper: ((JsonObject, String) -> String)?) :
-        this(name, command, wrap, requestWrapper, RuntimeJsonNumberPolicy.Json)
-
-    constructor(name: String, command: List<String>, wrap: (String, String) -> String) :
-        this(name, command, wrap, null)
+    /** Convenience constructor for raw runtimes using trailing-lambda syntax. */
+    constructor(name: String, command: List<String>, wrap: (script: String, marker: String) -> String) :
+        this(name, command, wrap, null, RuntimeJsonNumberPolicy.Json)
 
     init {
         require(name.isNotBlank()) { "Runtime name must not be blank" }
         require(command.isNotEmpty()) { "Runtime command must not be empty" }
-    }
-
-    /** Keep the original copy overload callable from Java source and existing bytecode. */
-    fun copy(name: String, command: List<String>, wrap: (String, String) -> String,
-             requestWrapper: ((JsonObject, String) -> String)?): RuntimeSpec =
-        copy(name, command, wrap, requestWrapper, jsonNumberPolicy)
-
-    companion object {
-        @Deprecated("Binary compatibility bridge", level = DeprecationLevel.HIDDEN)
-        @JvmStatic
-        @JvmName("copy\$default")
-        @Suppress("UNUSED_PARAMETER")
-        fun legacyCopyDefault(
-            original: RuntimeSpec, name: String?, command: List<String>?,
-            wrap: ((String, String) -> String)?, requestWrapper: ((JsonObject, String) -> String)?,
-            mask: Int, marker: Any?,
-        ): RuntimeSpec = original.copy(
-            if (mask and 1 != 0) original.name else checkNotNull(name),
-            if (mask and 2 != 0) original.command else checkNotNull(command),
-            if (mask and 4 != 0) original.wrap else checkNotNull(wrap),
-            if (mask and 8 != 0) original.requestWrapper else requestWrapper,
-        )
     }
 }
 

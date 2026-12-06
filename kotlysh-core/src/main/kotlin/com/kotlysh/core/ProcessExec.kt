@@ -23,31 +23,6 @@ data class ExecResult(
     val timedOut: Boolean = false,
     val outputLimited: Boolean = false,
 ) {
-    constructor(command: List<String>, stdout: List<String>, stderr: List<String>, exitCode: Int?, timedOut: Boolean = false) :
-        this(command, stdout, stderr, exitCode, timedOut, false)
-
-    /** Preserve the original Java-source and JVM copy signature. */
-    fun copy(command: List<String>, stdout: List<String>, stderr: List<String>, exitCode: Int?, timedOut: Boolean): ExecResult =
-        copy(command, stdout, stderr, exitCode, timedOut, outputLimited)
-
-    companion object {
-        @Deprecated("Binary compatibility bridge", level = DeprecationLevel.HIDDEN)
-        @JvmStatic
-        @JvmName("copy\$default")
-        @Suppress("UNUSED_PARAMETER")
-        fun legacyCopyDefault(
-            original: ExecResult,
-            command: List<String>?, stdout: List<String>?, stderr: List<String>?, exitCode: Int?, timedOut: Boolean,
-            mask: Int, marker: Any?,
-        ): ExecResult = original.copy(
-            if (mask and 1 != 0) original.command else checkNotNull(command),
-            if (mask and 2 != 0) original.stdout else checkNotNull(stdout),
-            if (mask and 4 != 0) original.stderr else checkNotNull(stderr),
-            if (mask and 8 != 0) original.exitCode else exitCode,
-            if (mask and 16 != 0) original.timedOut else timedOut,
-        )
-    }
-
     val ok: Boolean get() = exitCode == 0 && !timedOut && !outputLimited
     val stdoutText: String get() = stdout.joinToString("\n")
     val stderrText: String get() = stderr.joinToString("\n")

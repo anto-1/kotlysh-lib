@@ -39,13 +39,13 @@ class ShDslTest {
     }
 
     @Test
-    fun `drain projects and parses captured stdout without hiding status`(): Unit = runBlocking {
+    fun `stdoutText projects captured stdout without hiding status`(): Unit = runBlocking {
         sh {
-            assertEquals("alpha\nbeta", "printf 'alpha\\nbeta\\n'"().drain())
-            assertEquals(42, "printf ' 42\\n'"().drain { it.trim().toInt() })
+            assertEquals("alpha\nbeta", "printf 'alpha\\nbeta\\n'"().stdoutText)
+            assertEquals(42, "printf ' 42\\n'"().stdoutText.trim().toInt())
 
             val failed = "printf partial; exit 9"()
-            assertEquals("partial", failed.drain())
+            assertEquals("partial", failed.stdoutText)
             assertFalse(failed.ok)
         }
     }

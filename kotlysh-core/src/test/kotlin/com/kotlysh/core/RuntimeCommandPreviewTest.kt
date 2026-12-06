@@ -61,9 +61,8 @@ class RuntimeCommandPreviewTest {
     }
 
     @Test
-    fun `existing constructor references and copies preserve command preview facts`() {
-        val constructor: (String, String, Long, Long, List<String>) -> RuntimeSessionStarted = ::RuntimeSessionStarted
-        val started = constructor("legacy", "sh", 1, 123, listOf("bash"))
+    fun `default construction and copies preserve command preview facts`() {
+        val started = RuntimeSessionStarted("session", "sh", 1, 123, listOf("bash"))
         assertFalse(started.commandTruncated)
         assertNull(started.toTraceJson()["commandTruncated"])
         val clipped = started.copy(commandTruncated = true)

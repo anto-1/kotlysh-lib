@@ -46,33 +46,7 @@ data class RuntimeSessionStarted(
     val processId: Long,
     val command: List<String>,
     val commandTruncated: Boolean = false,
-) : RuntimeTraceEvent {
-    constructor(sessionId: String, runtime: String, atEpochMillis: Long, processId: Long, command: List<String>) :
-        this(sessionId, runtime, atEpochMillis, processId, command, false)
-
-    /** Preserve the original Java-source and JVM copy signature. */
-    fun copy(
-        sessionId: String, runtime: String, atEpochMillis: Long, processId: Long, command: List<String>,
-    ): RuntimeSessionStarted = copy(sessionId, runtime, atEpochMillis, processId, command, commandTruncated)
-
-    companion object {
-        @Deprecated("Binary compatibility bridge", level = DeprecationLevel.HIDDEN)
-        @JvmStatic
-        @JvmName("copy\$default")
-        @Suppress("UNUSED_PARAMETER")
-        fun legacyCopyDefault(
-            original: RuntimeSessionStarted,
-            sessionId: String?, runtime: String?, atEpochMillis: Long, processId: Long, command: List<String>?,
-            mask: Int, marker: Any?,
-        ): RuntimeSessionStarted = original.copy(
-            if (mask and 1 != 0) original.sessionId else checkNotNull(sessionId),
-            if (mask and 2 != 0) original.runtime else checkNotNull(runtime),
-            if (mask and 4 != 0) original.atEpochMillis else atEpochMillis,
-            if (mask and 8 != 0) original.processId else processId,
-            if (mask and 16 != 0) original.command else checkNotNull(command),
-        )
-    }
-}
+) : RuntimeTraceEvent
 
 data class RuntimeDispatchStarted(
     override val sessionId: String,
@@ -95,7 +69,7 @@ data class RuntimeDispatchOutput(
     val text: String,
 ) : RuntimeTraceEvent
 
-data class RuntimeDispatchCompleted @JvmOverloads constructor(
+data class RuntimeDispatchCompleted(
     override val sessionId: String,
     override val runtime: String,
     override val atEpochMillis: Long,
@@ -110,47 +84,9 @@ data class RuntimeDispatchCompleted @JvmOverloads constructor(
     val stderrLines: Int,
     val errorType: String? = null,
     val message: String? = null,
-) : RuntimeTraceEvent {
-    /** Preserve the original Java-source and JVM copy signature. */
-    fun copy(
-        sessionId: String, runtime: String, atEpochMillis: Long, dispatchId: Long,
-        elapsedMillis: Long, exitCode: Int?, timedOut: Boolean, idleTimedOut: Boolean,
-        outputLimited: Boolean, processExited: Boolean, stdoutLines: Int, stderrLines: Int,
-    ): RuntimeDispatchCompleted = copy(
-        sessionId, runtime, atEpochMillis, dispatchId, elapsedMillis, exitCode,
-        timedOut, idleTimedOut, outputLimited, processExited, stdoutLines, stderrLines,
-        errorType, message,
-    )
+) : RuntimeTraceEvent
 
-    companion object {
-        @Deprecated("Binary compatibility bridge", level = DeprecationLevel.HIDDEN)
-        @JvmStatic
-        @JvmName("copy\$default")
-        @Suppress("UNUSED_PARAMETER")
-        fun legacyCopyDefault(
-            original: RuntimeDispatchCompleted,
-            sessionId: String?, runtime: String?, atEpochMillis: Long, dispatchId: Long,
-            elapsedMillis: Long, exitCode: Int?, timedOut: Boolean, idleTimedOut: Boolean,
-            outputLimited: Boolean, processExited: Boolean, stdoutLines: Int, stderrLines: Int,
-            mask: Int, marker: Any?,
-        ): RuntimeDispatchCompleted = original.copy(
-            if (mask and 1 != 0) original.sessionId else checkNotNull(sessionId),
-            if (mask and 2 != 0) original.runtime else checkNotNull(runtime),
-            if (mask and 4 != 0) original.atEpochMillis else atEpochMillis,
-            if (mask and 8 != 0) original.dispatchId else dispatchId,
-            if (mask and 16 != 0) original.elapsedMillis else elapsedMillis,
-            if (mask and 32 != 0) original.exitCode else exitCode,
-            if (mask and 64 != 0) original.timedOut else timedOut,
-            if (mask and 128 != 0) original.idleTimedOut else idleTimedOut,
-            if (mask and 256 != 0) original.outputLimited else outputLimited,
-            if (mask and 512 != 0) original.processExited else processExited,
-            if (mask and 1024 != 0) original.stdoutLines else stdoutLines,
-            if (mask and 2048 != 0) original.stderrLines else stderrLines,
-        )
-    }
-}
-
-data class RuntimeDispatchFailed @JvmOverloads constructor(
+data class RuntimeDispatchFailed(
     override val sessionId: String,
     override val runtime: String,
     override val atEpochMillis: Long,
@@ -160,36 +96,7 @@ data class RuntimeDispatchFailed @JvmOverloads constructor(
     val message: String?,
     val stdoutLines: Int? = null,
     val stderrLines: Int? = null,
-) : RuntimeTraceEvent {
-    /** Preserve the original Java-source and JVM copy signature. */
-    fun copy(
-        sessionId: String, runtime: String, atEpochMillis: Long, dispatchId: Long,
-        elapsedMillis: Long, errorType: String, message: String?,
-    ): RuntimeDispatchFailed = copy(
-        sessionId, runtime, atEpochMillis, dispatchId, elapsedMillis, errorType, message,
-        stdoutLines, stderrLines,
-    )
-
-    companion object {
-        @Deprecated("Binary compatibility bridge", level = DeprecationLevel.HIDDEN)
-        @JvmStatic
-        @JvmName("copy\$default")
-        @Suppress("UNUSED_PARAMETER")
-        fun legacyCopyDefault(
-            original: RuntimeDispatchFailed,
-            sessionId: String?, runtime: String?, atEpochMillis: Long, dispatchId: Long,
-            elapsedMillis: Long, errorType: String?, message: String?, mask: Int, marker: Any?,
-        ): RuntimeDispatchFailed = original.copy(
-            if (mask and 1 != 0) original.sessionId else checkNotNull(sessionId),
-            if (mask and 2 != 0) original.runtime else checkNotNull(runtime),
-            if (mask and 4 != 0) original.atEpochMillis else atEpochMillis,
-            if (mask and 8 != 0) original.dispatchId else dispatchId,
-            if (mask and 16 != 0) original.elapsedMillis else elapsedMillis,
-            if (mask and 32 != 0) original.errorType else checkNotNull(errorType),
-            if (mask and 64 != 0) original.message else message,
-        )
-    }
-}
+) : RuntimeTraceEvent
 
 data class RuntimeSessionClosed(
     override val sessionId: String,
@@ -518,11 +425,8 @@ private fun RuntimeTraceEvent.snapshotWithin(maxCharacters: Int, forWire: Boolea
  */
 class RuntimeTraceBuffer(
     val maxEvents: Int = 4_096,
-    val maxCharacters: Int,
+    val maxCharacters: Int = 1_048_576,
 ) : RuntimeTraceSink {
-    @JvmOverloads
-    constructor(maxEvents: Int = 4_096) : this(maxEvents, 1_048_576)
-
     init {
         require(maxEvents > 0) { "maxEvents must be positive" }
         require(maxCharacters > 0) { "maxCharacters must be positive" }
