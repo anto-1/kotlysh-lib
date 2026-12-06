@@ -13,11 +13,10 @@ libraries. The glue between them tends to be ad hoc: a shell script calling
 Python, Python shelling out through `subprocess`, values passed as text and
 parsed again on the other side.
 
-Kotlysh puts the whole plan in one typed Kotlin file. Raw execution uses one
-construct: inside a runtime block, a string is code, and invoking it runs it
-(with a small set of structured verbs — `eval`, `evaluate`, `hold`, `store`,
-`read`, `copy`, and `value` — when typed data or retained foreign objects cross
-the boundary).
+With Kotlysh, you use Kotlin to orchestrate code written in other languages.
+Inside a runtime block, invoke a string to run it as code. Use `eval`, `evaluate`,
+`hold`, `store`, `read`, `copy`, and `value` to work with typed data and retained
+foreign objects across language boundaries.
 
 ```kotlin
 sh { "git status --short"() }
@@ -67,7 +66,7 @@ DSL itself is polyglot by nature: `"code"()` means the same thing for
 
 ## Why Kotlysh
 
-- **Every ecosystem, one file.** Use pandas, requests and the whole Unix
+- **Native tools and libraries.** Use pandas, requests and the whole Unix
   toolbox side by side, each in its native language, without wrappers or bindings.
 - **A typed control plane.** Sequencing and data flow are ordinary Kotlin, so
   the compiler checks the shape of the plan before anything runs. Values cross
@@ -124,9 +123,9 @@ fingerprint the sources, and ends by charting itself from its own trace:
         0                                                                             143 ms
 ```
 
-The two `✗` marks are the losers of the race, stopped mid-computation. The
-whole demo is
-[one file](kotlysh-samples/src/main/kotlin/com/kotlysh/samples/Orchestra.kt).
+The two `✗` marks are the losers of the race, stopped mid-computation.
+See the [Orchestra sample](kotlysh-samples/src/main/kotlin/com/kotlysh/samples/Orchestra.kt)
+for the full implementation.
 
 ## The basics
 
