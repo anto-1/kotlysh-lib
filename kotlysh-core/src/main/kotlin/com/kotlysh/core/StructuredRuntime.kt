@@ -182,7 +182,13 @@ open class StructuredRuntimeScope(
 
     /** Read a JSON snapshot from a reference owned by its live session. */
     suspend fun readJson(reference: RuntimeRef, timeout: Duration = 30.seconds): JsonElement =
-        reference.readJsonInternal(timeout)
+        readJsonEvaluation(reference, timeout).value
+
+    @PublishedApi
+    internal suspend fun readJsonEvaluation(
+        reference: RuntimeRef,
+        timeout: Duration = 30.seconds,
+    ): Evaluation<JsonElement> = reference.readJsonEvaluationInternal(timeout)
 
     /** Copy a JSON snapshot into this session for the duration of [block]. */
     suspend fun <T> copy(
@@ -246,6 +252,18 @@ suspend inline fun <reified V, T> StructuredRuntimeScope.store(
     noinline block: suspend (RuntimeRef) -> T,
 ): T = storeJson(json.encodeToJsonElement(value), timeout, block)
 
+@PublishedApi
+internal inline fun <reified T> decodeEvaluation(
+    result: Evaluation<JsonElement>,
+    json: Json,
+): Evaluation<T> = try {
+    Evaluation(json.decodeFromJsonElement<T>(result.value), result.execution)
+} catch (failure: CancellationException) {
+    throw failure
+} catch (failure: Exception) {
+    throw RuntimeDecodeException(result.execution, failure)
+}
+
 suspend inline fun <reified T> StructuredRuntimeScope.evaluate(
     expression: String,
     vararg bindings: Pair<String, RuntimeArgument>,
@@ -253,16 +271,10 @@ suspend inline fun <reified T> StructuredRuntimeScope.evaluate(
     idleTimeout: Duration = timeout,
     output: RuntimeOutputSink? = null,
     json: Json = this.json,
-): Evaluation<T> {
-    val result = evaluateJson(expression, *bindings, timeout = timeout, idleTimeout = idleTimeout, output = output)
-    return try {
-        Evaluation(json.decodeFromJsonElement<T>(result.value), result.execution)
-    } catch (failure: CancellationException) {
-        throw failure
-    } catch (failure: Exception) {
-        throw RuntimeDecodeException(result.execution, failure)
-    }
-}
+): Evaluation<T> = decodeEvaluation(
+    evaluateJson(expression, *bindings, timeout = timeout, idleTimeout = idleTimeout, output = output),
+    json,
+)
 
 suspend inline fun <reified T> StructuredRuntimeScope.eval(
     expression: String,
@@ -288,10 +300,14 @@ class RuntimeRef internal constructor(
         check(!isReleased) { "Reference has been released or its session is closed" }
     }
 
-    internal suspend fun readJsonInternal(timeout: Duration = 30.seconds): JsonElement {
+    internal suspend fun readJsonEvaluationInternal(timeout: Duration = 30.seconds): Evaluation<JsonElement> {
         val result = owner.request(buildJsonObject { put("op", "get"); put("id", id) }, listOf(this), timeout)
-        return checkNotNull(result.expectResponse("value")["value"]) { "Missing value in runtime response" }
+        val value = checkNotNull(result.expectResponse("value")["value"]) { "Missing value in runtime response" }
+        return Evaluation(value, result)
     }
+
+    internal suspend fun readJsonInternal(timeout: Duration = 30.seconds): JsonElement =
+        readJsonEvaluationInternal(timeout).value
 
     internal suspend fun releaseInternal() {
         if (isReleased) {
@@ -310,7 +326,7 @@ suspend inline fun <reified T> StructuredRuntimeScope.read(
     reference: RuntimeRef,
     timeout: Duration = 30.seconds,
     json: Json = this.json,
-): T = json.decodeFromJsonElement(readJson(reference, timeout))
+): T = decodeEvaluation<T>(readJsonEvaluation(reference, timeout), json).value
 
 internal fun RuntimeResult.expectResponse(kind: String): JsonObject {
     if (!ok) throw RuntimeCallException(this)

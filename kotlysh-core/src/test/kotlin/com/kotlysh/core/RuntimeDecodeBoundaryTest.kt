@@ -157,6 +157,43 @@ class RuntimeDecodeBoundaryTest {
         assertSuccessfulDecoderTrace(trace)
     }
 
+    @Test
+    fun `read wraps serialization and custom decoder failures in RuntimeDecodeException while keeping reference usable`(): Unit = runBlocking {
+        eachRuntime {
+            store("not-an-integer") { ref ->
+                val mismatch = assertFailsWith<RuntimeDecodeException> { read<Int>(ref) }
+                assertTrue(mismatch.execution.ok)
+                assertEquals(runtime.name, mismatch.execution.runtime)
+                assertIs<kotlinx.serialization.SerializationException>(mismatch.cause)
+                assertEquals("not-an-integer", read<String>(ref))
+            }
+
+            val token = UUID.randomUUID().toString()
+            store(token) { ref ->
+                val custom = IllegalArgumentException("read detail: " + "x".repeat(5_000))
+                RuntimeDecodeBoundarySerializer.failures[token] = custom
+                try {
+                    val wrapped = assertFailsWith<RuntimeDecodeException> { read<RuntimeDecodeBoundaryValue>(ref) }
+                    assertSame(custom, wrapped.cause)
+                    assertTrue(wrapped.execution.ok)
+                    assertTrue(wrapped.message!!.length <= 4_096)
+
+                    val cancelled = CancellationException("read cancelled")
+                    RuntimeDecodeBoundarySerializer.failures[token] = cancelled
+                    assertSame(cancelled, assertFailsWith<CancellationException> { read<RuntimeDecodeBoundaryValue>(ref) })
+
+                    val fatal = OutOfMemoryError("read fatal")
+                    RuntimeDecodeBoundarySerializer.failures[token] = fatal
+                    assertSame(fatal, assertFailsWith<OutOfMemoryError> { read<RuntimeDecodeBoundaryValue>(ref) })
+                } finally {
+                    RuntimeDecodeBoundarySerializer.failures.remove(token)
+                }
+                assertEquals(token, read<String>(ref))
+            }
+            assertEquals(42, eval<Int>("42"))
+        }
+    }
+
     private fun assertSuccessfulDecoderTrace(trace: RuntimeTraceBuffer) {
         val starts = trace.events.filterIsInstance<RuntimeDispatchStarted>()
         val completed = trace.events.filterIsInstance<RuntimeDispatchCompleted>()
