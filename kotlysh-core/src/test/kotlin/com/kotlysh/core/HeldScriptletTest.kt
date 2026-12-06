@@ -67,9 +67,60 @@ class HeldScriptletTest {
             val failure = assertFailsWith<IllegalArgumentException> { shell() }
             assertEquals("A scriptlet held for sh cannot run in a py session", failure.message)
             assertEquals(4, eval<Int>("2 + 2"))
-            // The modifier and the reference-retaining hold(...) coexist in structured scopes.
+            // The defer modifier and the reference-retaining hold(...) are distinct in structured scopes.
             assertEquals(3, hold("[1, 2, 3]") { items -> eval<Int>("len(items)", "items" to items) })
             assertEquals("held", "print('held')"(defer)().stdoutText)
+            assertEquals("defer", defer.toString())
         }
+    }
+
+    @Test
+    fun `held scriptlets can be created without starting any subprocess`(): Unit = runBlocking {
+        val trace = RuntimeTraceBuffer()
+        val (direct, scoped, python, javascript, ruby) = withRuntimeTrace(trace) {
+            val direct = HeldScriptlet(
+                RuntimeSpecs.Bash,
+                """
+                    printf 'one\n'
+                    printf 'two\n'
+                """,
+            )
+            val scoped = HeldScriptlet.sh {
+                mapOf(
+                    "direct" to """
+                        printf 'one\n'
+                        printf 'two\n'
+                    """(defer),
+                    "bump" to "echo \$((++count))"(defer),
+                )
+            }
+            val python = HeldScriptlet.py { "print('py-ok')"(defer) }
+            val javascript = HeldScriptlet.node { "console.log('node-ok')"(defer) }
+            val ruby = HeldScriptlet.ruby { "puts 'ruby-ok'"(defer) }
+            listOf(direct, scoped, python, javascript, ruby)
+        }
+        assertTrue(trace.events.isEmpty(), "Declaring scriptlets must not start any session: ${trace.events}")
+        assertTrue(ScriptletScope::class.java.isAnnotationPresent(KotlyshDsl::class.java))
+
+        val directUnit = direct as HeldScriptlet
+        @Suppress("UNCHECKED_CAST")
+        val scopedMap = scoped as Map<String, HeldScriptlet>
+        assertEquals(directUnit, scopedMap.getValue("direct"))
+        assertEquals(directUnit.hashCode(), scopedMap.getValue("direct").hashCode())
+        assertEquals("ruby", (ruby as HeldScriptlet).runtime)
+
+        assertEquals(listOf("one", "two"), sh { directUnit().orThrow().stdout })
+        assertEquals(List(2) { "1" }, List(2) { async { sh { scopedMap.getValue("bump")().orThrow().stdoutText } } }.awaitAll())
+        assertEquals("py-ok", py { (python as HeldScriptlet)().orThrow().stdoutText })
+        assertEquals("node-ok", node { (javascript as HeldScriptlet)().orThrow().stdoutText })
+        assertEquals(HeldScriptlet("custom", "noop"), HeldScriptlet.forRuntime("custom") { "noop"(defer) })
+    }
+
+    @Test
+    fun `standalone HeldScriptlet validates runtime name and UTF-16 source`() {
+        assertFailsWith<IllegalArgumentException> { HeldScriptlet("  ", "echo hi") }
+        assertFailsWith<IllegalArgumentException> { HeldScriptlet.forRuntime("") { "echo hi"(defer) } }
+        assertFailsWith<IllegalArgumentException> { HeldScriptlet("sh", "bad:\uD800") }
+        assertFailsWith<IllegalArgumentException> { HeldScriptlet.sh { "bad:\uDC00"(defer) } }
     }
 }

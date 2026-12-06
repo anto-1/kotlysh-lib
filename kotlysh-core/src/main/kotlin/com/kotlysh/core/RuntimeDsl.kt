@@ -54,11 +54,8 @@ open class RuntimeScope(
      * dispatched and the session is not used; invoke the returned unit to run it.
      */
     @Suppress("UNUSED_PARAMETER")
-    operator fun String.invoke(modifier: DeferExecution): HeldScriptlet {
-        val script = normalizeKotlyshScript()
-        script.requireUtf8Source()
-        return HeldScriptlet(runtime.name, script)
-    }
+    operator fun String.invoke(modifier: DeferExecution): HeldScriptlet =
+        HeldScriptlet(runtime.name, this)
 
     /**
      * Executes a held scriptlet in this session, exactly as invoking its source
