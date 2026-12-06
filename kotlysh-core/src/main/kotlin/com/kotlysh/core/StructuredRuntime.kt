@@ -7,6 +7,7 @@ import kotlinx.serialization.json.*
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.CoroutineContext
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.nanoseconds
 import kotlin.time.Duration.Companion.seconds
 
 sealed interface RuntimeArgument
@@ -164,15 +165,14 @@ open class StructuredRuntimeScope(
         json: JsonElement,
         timeout: Duration = 30.seconds,
         block: suspend (RuntimeRef) -> T,
-    ): T = storeJsonInternal(json, timeout, emptyList(), block)
+    ): T = storeSnapshot(validatedJsonSnapshot(json, runtimeContext.runtime.jsonNumberPolicy), timeout, emptyList(), block)
 
-    private suspend fun <T> storeJsonInternal(
-        json: JsonElement,
+    private suspend fun <T> storeSnapshot(
+        snapshot: JsonElement,
         timeout: Duration,
         inputSessionIds: List<String>,
         block: suspend (RuntimeRef) -> T,
     ): T {
-        val snapshot = validatedJsonSnapshot(json, runtimeContext.runtime.jsonNumberPolicy)
         val reference = reference(runtimeContext.runtime.request(buildJsonObject {
             put("op", "store")
             put("value", snapshot)
@@ -190,17 +190,30 @@ open class StructuredRuntimeScope(
         timeout: Duration = 30.seconds,
     ): Evaluation<JsonElement> = reference.readJsonEvaluationInternal(timeout)
 
-    /** Copy a JSON snapshot into this session for the duration of [block]. */
+    /** Copy a JSON snapshot into this session for the duration of [block], sharing [timeout] across read and store. */
     suspend fun <T> copy(
         reference: RuntimeRef,
         timeout: Duration = 30.seconds,
         block: suspend (RuntimeRef) -> T,
-    ): T = storeJsonInternal(
-        reference.readJsonInternal(timeout),
-        timeout,
-        listOf(reference.ownerSessionId),
-        block,
-    )
+    ): T {
+        require(timeout.isPositive()) { "Timeouts must be positive" }
+        val startedAtNanos = System.nanoTime()
+        val startedAtEpochMillis = System.currentTimeMillis()
+        val copied = validatedJsonSnapshot(reference.readJsonInternal(timeout), runtimeContext.runtime.jsonNumberPolicy)
+        val elapsed = (System.nanoTime() - startedAtNanos).coerceAtLeast(0L).nanoseconds
+        val remaining = timeout - elapsed
+        if (!remaining.isPositive()) {
+            throw RuntimeCallException(
+                runtimeContext.runtime.expireBeforeSubmission("store", startedAtNanos, startedAtEpochMillis),
+            )
+        }
+        return storeSnapshot(
+            copied,
+            remaining,
+            listOf(reference.ownerSessionId),
+            block,
+        )
+    }
 
     private suspend fun <T> scopedReference(
         reference: RuntimeRef,

@@ -17,6 +17,9 @@ import kotlinx.serialization.json.put
 import org.junit.jupiter.api.Timeout
 import java.util.Base64
 import kotlin.test.*
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
 
 @Timeout(20)
 class StructuredReferenceLifecycleTest {
@@ -243,6 +246,58 @@ class StructuredReferenceLifecycleTest {
     @Test
     fun `a release failure without a body failure remains observable`(): Unit = runBlocking {
         assertReleaseFailure(sameFailure = false, failingBody = false)
+    }
+
+    @Test
+    fun `copy shares one timeout budget across source read and destination store`(): Unit = runBlocking {
+        py {
+            store(listOf(7)) { sourceRef ->
+                node {
+                    val pyBusy = CompletableDeferred<Unit>()
+                    val nodeBusy = CompletableDeferred<Unit>()
+                    val slowPy = this@py.async {
+                        this@py.evaluateJson(
+                            "(print('py-admitted', flush=True), __import__('time').sleep(0.25))[1]",
+                            output = { if (it.text == "py-admitted") pyBusy.complete(Unit) },
+                        )
+                    }
+                    val slowNode = async {
+                        evaluateJson(
+                            "(console.log('node-admitted'), await new Promise(resolve => setTimeout(resolve, 600)), null)",
+                            output = { if (it.text == "node-admitted") nodeBusy.complete(Unit) },
+                        )
+                    }
+                    pyBusy.await()
+                    nodeBusy.await()
+                    val started = TimeSource.Monotonic.markNow()
+                    var entered = false
+                    val failure = assertFailsWith<RuntimeCallException> {
+                        copy(sourceRef, timeout = 380.milliseconds) { entered = true }
+                    }
+                    val elapsed = started.elapsedNow()
+                    assertFalse(entered)
+                    assertTrue(failure.execution.timedOut)
+                    assertTrue(elapsed < 560.milliseconds, "copy exceeded shared timeout budget: $elapsed")
+                    assertTrue(slowPy.await().execution.ok)
+                    assertTrue(slowNode.await().execution.ok)
+                    assertTrue(this@py.runtime.isOpen)
+                    assertTrue(runtime.isOpen)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `copy rejects non-positive timeout immediately`(): Unit = runBlocking {
+        py {
+            store(listOf(7)) { sourceRef ->
+                node {
+                    assertFailsWith<IllegalArgumentException> { copy(sourceRef, timeout = 0.milliseconds) {} }
+                    assertTrue(runtime.isOpen)
+                    assertEquals(42, eval<Int>("42", timeout = 5.seconds))
+                }
+            }
+        }
     }
 
     private suspend fun assertReleaseFailure(sameFailure: Boolean, failingBody: Boolean) {

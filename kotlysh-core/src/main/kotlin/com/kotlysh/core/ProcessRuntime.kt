@@ -374,6 +374,15 @@ class ProcessRuntime(
         }
     }
 
+    internal suspend fun expireBeforeSubmission(
+        operation: String,
+        startedAtNanos: Long,
+        startedAtEpochMillis: Long,
+    ): RuntimeResult {
+        val child = process ?: error("${spec.name} runtime has not been started")
+        return queuedTimeout(child, startedAtNanos, startedAtEpochMillis, script = null, operation = operation)
+    }
+
     private suspend fun queuedTimeout(
         child: Process,
         startedAtNanos: Long,
