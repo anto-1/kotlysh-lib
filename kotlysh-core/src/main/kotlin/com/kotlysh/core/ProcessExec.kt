@@ -11,6 +11,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import java.io.IOException
 import java.nio.file.Path
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.time.Duration
@@ -144,18 +145,29 @@ private suspend fun runExec(
         } finally {
             withContext(NonCancellable + Dispatchers.IO) {
                 terminating.set(true)
+                var cleanupFailure = failure
+                fun retainFailure(error: Throwable) {
+                    val original = cleanupFailure
+                    if (original == null) cleanupFailure = error else original.suppressOnce(error)
+                }
                 try {
                     OwnedProcessCleanup.finish(
                         process, { ownership?.snapshot() ?: OwnedProcessCleanup.captureDescendants(process) }, graceful = false,
                     )
                 } catch (cleanup: Throwable) {
-                    val original = failure ?: throw cleanup
-                    if (cleanup !== original && original.suppressed.none { it === cleanup }) original.addSuppressed(cleanup)
+                    retainFailure(cleanup)
                 } finally {
-                    runCatching { process.outputStream.close() }
-                    runCatching { process.inputStream.close() }
-                    runCatching { process.errorStream.close() }
+                    listOf(process.outputStream, process.inputStream, process.errorStream).forEach { stream ->
+                        try {
+                            stream.close()
+                        } catch (_: IOException) {
+                            // Process termination can already have closed a native pipe.
+                        } catch (cleanup: Throwable) {
+                            retainFailure(cleanup)
+                        }
+                    }
                 }
+                if (failure == null) cleanupFailure?.let { throw it }
             }
         }
     }
