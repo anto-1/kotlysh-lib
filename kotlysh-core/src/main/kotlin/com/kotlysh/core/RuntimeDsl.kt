@@ -6,6 +6,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
+import java.nio.file.Path
 import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
@@ -82,72 +83,102 @@ class RubyScope(context: CoroutineContext, runtimeContext: RuntimeContext) : Run
 suspend fun <T> runtime(
     spec: RuntimeSpec,
     context: CoroutineContext = EmptyCoroutineContext + Dispatchers.IO,
+    cwd: Path? = null,
+    env: Map<String, String> = emptyMap(),
     block: suspend RuntimeScope.() -> T,
-): T = runRuntime(spec, context, ::RuntimeScope, block)
+): T = runRuntime(spec, context, cwd, env, ::RuntimeScope, block)
 
 fun CoroutineScope.launchRuntime(
     spec: RuntimeSpec,
     context: CoroutineContext = EmptyCoroutineContext + Dispatchers.IO,
+    cwd: Path? = null,
+    env: Map<String, String> = emptyMap(),
     block: suspend RuntimeScope.() -> Unit,
 ): Job = launch(context) {
-    runtime(spec, EmptyCoroutineContext, block)
+    runtime(spec, EmptyCoroutineContext, cwd, env, block)
 }
 
 suspend fun <T> sh(
     context: CoroutineContext = EmptyCoroutineContext + Dispatchers.IO,
+    cwd: Path? = null,
+    env: Map<String, String> = emptyMap(),
+    executable: String? = null,
     block: suspend ShScope.() -> T,
-): T = runRuntime(RuntimeSpecs.Bash, context, ::ShScope, block)
+): T = runRuntime(executable?.let(RuntimeSpecs::bash) ?: RuntimeSpecs.Bash, context, cwd, env, ::ShScope, block)
 
 fun CoroutineScope.launchSh(
     context: CoroutineContext = EmptyCoroutineContext + Dispatchers.IO,
+    cwd: Path? = null,
+    env: Map<String, String> = emptyMap(),
+    executable: String? = null,
     block: suspend ShScope.() -> Unit,
 ): Job = launch(context) {
-    sh(EmptyCoroutineContext, block)
+    sh(EmptyCoroutineContext, cwd, env, executable, block)
 }
 
 suspend fun <T> py(
     context: CoroutineContext = EmptyCoroutineContext + Dispatchers.IO,
+    cwd: Path? = null,
+    env: Map<String, String> = emptyMap(),
+    executable: String? = null,
     block: suspend PyScope.() -> T,
-): T = runRuntime(RuntimeSpecs.Python, context, ::PyScope, block)
+): T = runRuntime(executable?.let(RuntimeSpecs::python) ?: RuntimeSpecs.Python, context, cwd, env, ::PyScope, block)
 
 fun CoroutineScope.launchPy(
     context: CoroutineContext = EmptyCoroutineContext + Dispatchers.IO,
+    cwd: Path? = null,
+    env: Map<String, String> = emptyMap(),
+    executable: String? = null,
     block: suspend PyScope.() -> Unit,
 ): Job = launch(context) {
-    py(EmptyCoroutineContext, block)
+    py(EmptyCoroutineContext, cwd, env, executable, block)
 }
 
 suspend fun <T> node(
     context: CoroutineContext = EmptyCoroutineContext + Dispatchers.IO,
+    cwd: Path? = null,
+    env: Map<String, String> = emptyMap(),
+    executable: String? = null,
     block: suspend NodeScope.() -> T,
-): T = runRuntime(RuntimeSpecs.Node, context, ::NodeScope, block)
+): T = runRuntime(executable?.let(RuntimeSpecs::node) ?: RuntimeSpecs.Node, context, cwd, env, ::NodeScope, block)
 
 fun CoroutineScope.launchNode(
     context: CoroutineContext = EmptyCoroutineContext + Dispatchers.IO,
+    cwd: Path? = null,
+    env: Map<String, String> = emptyMap(),
+    executable: String? = null,
     block: suspend NodeScope.() -> Unit,
 ): Job = launch(context) {
-    node(EmptyCoroutineContext, block)
+    node(EmptyCoroutineContext, cwd, env, executable, block)
 }
 
 suspend fun <T> ruby(
     context: CoroutineContext = EmptyCoroutineContext + Dispatchers.IO,
+    cwd: Path? = null,
+    env: Map<String, String> = emptyMap(),
+    executable: String? = null,
     block: suspend RubyScope.() -> T,
-): T = runRuntime(RuntimeSpecs.Ruby, context, ::RubyScope, block)
+): T = runRuntime(executable?.let(RuntimeSpecs::ruby) ?: RuntimeSpecs.Ruby, context, cwd, env, ::RubyScope, block)
 
 fun CoroutineScope.launchRuby(
     context: CoroutineContext = EmptyCoroutineContext + Dispatchers.IO,
+    cwd: Path? = null,
+    env: Map<String, String> = emptyMap(),
+    executable: String? = null,
     block: suspend RubyScope.() -> Unit,
 ): Job = launch(context) {
-    ruby(EmptyCoroutineContext, block)
+    ruby(EmptyCoroutineContext, cwd, env, executable, block)
 }
 
 private suspend fun <S : RuntimeScope, T> runRuntime(
     spec: RuntimeSpec,
     context: CoroutineContext,
+    cwd: Path?,
+    env: Map<String, String>,
     createScope: (CoroutineContext, RuntimeContext) -> S,
     block: suspend S.() -> T,
 ): T = withContext(context) {
-    val processRuntime = ProcessRuntime(this, spec)
+    val processRuntime = ProcessRuntime(this, spec, cwd, env)
     var failure: Throwable? = null
     try {
         processRuntime.start()

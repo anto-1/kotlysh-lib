@@ -81,6 +81,33 @@ object RuntimeSpecs {
         wrap = ::driverRequest,
     )
 
+    /** Returns the Bash spec configured to launch [executable]. */
+    fun bash(executable: String = "/bin/bash"): RuntimeSpec {
+        require(executable.isNotBlank()) { "executable must not be blank" }
+        return if (executable == "/bin/bash") Bash else Bash.copy(
+            command = listOf(
+                "/bin/sh", "-c",
+                "exec \"\$0\" --noprofile --norc /dev/fd/3 3<&0 </dev/null",
+                executable,
+            ).immutableSnapshot(),
+        )
+    }
+
+    /** Returns the Python spec configured to launch [executable], such as a virtualenv interpreter. */
+    fun python(executable: String = "python3"): RuntimeSpec = Python.replacingExecutable(executable)
+
+    /** Returns the Node spec configured to launch [executable]. */
+    fun node(executable: String = "node"): RuntimeSpec = Node.replacingExecutable(executable)
+
+    /** Returns the Ruby spec configured to launch [executable]. */
+    fun ruby(executable: String = "ruby"): RuntimeSpec = Ruby.replacingExecutable(executable)
+
+    private fun RuntimeSpec.replacingExecutable(executable: String): RuntimeSpec {
+        require(executable.isNotBlank()) { "executable must not be blank" }
+        return if (executable == command.first()) this
+        else copy(command = (listOf(executable) + command.drop(1)).immutableSnapshot())
+    }
+
     private fun driverRequest(script: String, marker: String): String =
         structuredRequest(buildJsonObject {
             put("op", "exec")

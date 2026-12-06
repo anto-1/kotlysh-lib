@@ -56,24 +56,9 @@ private suspend fun runExec(
     val limits = coroutineContext.runtimeOutputLimits()
 
     argv.forEachIndexed { index, argument -> requireNativeText(argument, "Command argument $index") }
-    val environment = env.toMap()
-    environment.forEach { (name, value) ->
-        requireNativeText(name, "Environment variable name")
-        requireNativeText(value, "Environment variable value")
-    }
     val processBuilder = ProcessBuilder(argv)
         .redirectInput(ProcessBuilder.Redirect.PIPE)
-    cwd?.let { selected ->
-        val directory = java.io.File(selected.toFile().path)
-        requireNativeText(directory.path, "Working directory")
-        // A native Path can retain undecodable filename bytes that File's text
-        // would replace, potentially selecting an existing lookalike directory.
-        require(directory.toPath().toAbsolutePath() == selected.toAbsolutePath()) {
-            "Working directory changes native path when converted for process launch"
-        }
-        processBuilder.directory(directory)
-    }
-    processBuilder.environment().putAll(environment)
+    configureProcessLaunch(processBuilder, cwd, env)
 
     coroutineScope {
         // Allocate bookkeeping before acquisition, then enter owned cleanup as
@@ -186,4 +171,27 @@ private suspend fun readExecOutput(
         collected.consume(stream, text)
     }
     collected.end(stream)
+}
+
+internal fun configureProcessLaunch(
+    processBuilder: ProcessBuilder,
+    cwd: Path?,
+    env: Map<String, String>,
+) {
+    val environment = env.toMap()
+    environment.forEach { (name, value) ->
+        requireNativeText(name, "Environment variable name")
+        requireNativeText(value, "Environment variable value")
+    }
+    cwd?.let { selected ->
+        val directory = java.io.File(selected.toFile().path)
+        requireNativeText(directory.path, "Working directory")
+        // A native Path can retain undecodable filename bytes that File's text
+        // would replace, potentially selecting an existing lookalike directory.
+        require(directory.toPath().toAbsolutePath() == selected.toAbsolutePath()) {
+            "Working directory changes native path when converted for process launch"
+        }
+        processBuilder.directory(directory)
+    }
+    processBuilder.environment().putAll(environment)
 }

@@ -14,6 +14,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.Closeable
 import java.io.IOException
+import java.nio.file.Path
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 import kotlin.time.Duration
@@ -24,6 +25,8 @@ import kotlin.time.Duration.Companion.seconds
 class ProcessRuntime(
     private val ownerScope: CoroutineScope,
     private val spec: RuntimeSpec,
+    private val cwd: Path? = null,
+    private val env: Map<String, String> = emptyMap(),
 ) : Closeable {
     private sealed interface Event {
         data class Chunk(val stream: RuntimeStream, val text: String) : Event
@@ -73,11 +76,13 @@ class ProcessRuntime(
                     command.forEachIndexed { index, argument ->
                         requireNativeText(argument, "Runtime command argument $index")
                     }
-                    // Argument capture can execute caller-provided collection
-                    // code. Recheck both scopes before acquiring a process.
+                    val processBuilder = ProcessBuilder(command)
+                    configureProcessLaunch(processBuilder, cwd, env)
+                    // Argument, path, and environment capture can execute caller-provided
+                    // collection code. Recheck both scopes before acquiring a process.
                     coroutineContext.ensureActive()
                     ownerScope.coroutineContext.ensureActive()
-                    val started = ProcessBuilder(command).start()
+                    val started = processBuilder.start()
                     process = started
                     tookOwnership = true
                     pump(started, started.inputStream, RuntimeStream.Stdout)
