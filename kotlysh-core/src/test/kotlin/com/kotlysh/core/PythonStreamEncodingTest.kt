@@ -104,6 +104,27 @@ class PythonStreamEncodingTest {
         }
     }
 
+    @Test
+    fun `strict stderr reconfiguration does not crash Python on lone surrogate or Unicode errors`(): Unit = runBlocking {
+        for (encoding in listOf("utf-8", "ascii")) {
+            val detail = "café:\uD800"
+            py {
+                assertTrue("import sys; sys.stderr.reconfigure(encoding='$encoding', errors='strict')"().ok)
+                val failure = assertFailsWith<RuntimeCallException>(encoding) {
+                    evaluateJson("(_ for _ in ()).throw(ValueError(${pythonLiteral(detail)}))")
+                }
+                assertEquals("ValueError", failure.errorType)
+                assertEquals(detail, failure.errorMessage)
+                assertFalse(failure.execution.processExited)
+                assertTrue(failure.execution.stderrText.contains("ValueError:"))
+                assertTrue(failure.execution.stderrText.contains("\\ud800"))
+                if (encoding == "utf-8") assertTrue(failure.execution.stderrText.contains("café"))
+                assertEquals(42, eval<Int>("42"))
+                assertTrue(runtime.isOpen)
+            }
+        }
+    }
+
     private fun python(environment: List<String>): RuntimeSpec = RuntimeSpecs.Python.copy(
         command = listOf("env") + environment + RuntimeSpecs.Python.command,
     )

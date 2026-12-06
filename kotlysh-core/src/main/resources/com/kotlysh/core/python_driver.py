@@ -152,6 +152,17 @@ def exception_message(error):
         return "<exception str() failed>"
 
 
+def write_fallback_error(error_type, error_message):
+    summary = error_type + ": " + error_message + "\n"
+    for encoding in (None, "utf-8", "ascii"):
+        try:
+            text = summary if encoding is None else summary.encode(encoding, "backslashreplace").decode(encoding)
+            stderr.write(text)
+            return
+        except UnicodeEncodeError:
+            continue
+
+
 def recover_request_marker(line):
     """Recover only a top-level string marker after decoding fails; never execute data."""
     depth, cursor, marker = 0, 0, None
@@ -202,7 +213,7 @@ for line in sys.stdin:
         try:
             PRINT_EXC(file=stderr)
         except BaseException:
-            stderr.write(error_type + ": " + error_message + "\n")
+            write_fallback_error(error_type, error_message)
         response = {"version": 1, "kind": "error", "type": error_type, "message": error_message}
         encoded = JSON_ENCODE(response)
     payload = BASE64_ENCODE(encoded.encode("utf-8")).decode("ascii")
