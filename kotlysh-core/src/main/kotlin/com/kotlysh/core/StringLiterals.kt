@@ -31,13 +31,26 @@ fun pythonLiteral(value: String): String = quotedStringLiteral(value)
 /** A complete JavaScript string expression. Insert outside existing string quotes. */
 fun jsLiteral(value: String): String = quotedStringLiteral(value)
 
-private fun quotedStringLiteral(value: String): String = buildString {
+/**
+ * A complete Ruby UTF-8 string expression. Insert outside existing string quotes.
+ * Escapes `#` so `#{...}`, `#$var`, and `#@var` remain literal data.
+ * Unpaired UTF-16 surrogates are rejected because Ruby UTF-8 string literals forbid them.
+ */
+fun rubyLiteral(value: String): String {
+    require(value.indices.none { isUnpairedSurrogate(value, it) }) {
+        "A Ruby string literal cannot contain an unpaired UTF-16 surrogate"
+    }
+    return quotedStringLiteral(value, escapeHash = true)
+}
+
+private fun quotedStringLiteral(value: String, escapeHash: Boolean = false): String = buildString {
     append('"')
     for (index in value.indices) {
         val character = value[index]
         when (character) {
             '"' -> append("\\\"")
             '\\' -> append("\\\\")
+            '#' -> if (escapeHash) append("\\#") else append('#')
             '\n' -> append("\\n")
             '\r' -> append("\\r")
             '\t' -> append("\\t")

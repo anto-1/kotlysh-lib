@@ -79,6 +79,14 @@ class StringLiteralBoundaryTest {
     }
 
     @Test
+    fun `ruby rejects unpaired surrogates`() {
+        for (value in unicodeCases.filter { it.codePoints().anyMatch { code -> code in 0xD800..0xDFFF } }) {
+            val failure = assertFailsWith<IllegalArgumentException> { rubyLiteral(value) }
+            assertTrue(failure.message.orEmpty().contains("unpaired UTF-16 surrogate"))
+        }
+    }
+
+    @Test
     fun `ordinary Bash literal spelling and apostrophe quoting remain unchanged`() {
         assertEquals("'plain data'", shLiteral("plain data"))
         assertEquals("'a'\"'\"'b'", shLiteral("a'b"))

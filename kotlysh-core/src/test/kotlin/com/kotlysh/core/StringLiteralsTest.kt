@@ -38,4 +38,13 @@ class StringLiteralsTest {
     fun `shell rejects a NUL argument`() {
         assertFailsWith<IllegalArgumentException> { shLiteral("\u0000") }
     }
+
+    @Test
+    fun `ruby literal escapes quotes, backslashes, interpolation markers, and control characters`() {
+        assertEquals(
+            "\"plain ' \\\" \\\\ \\#{1+1} \\#\$g \\#@iv \\#@@cv café 😀\\n\\r\\t\\b\\f\\u0000\\u0001\\u2028\\u2029\"",
+            rubyLiteral("plain ' \" \\ #{1+1} #\$g #@iv #@@cv café 😀\n\r\t\b\u000C\u0000\u0001\u2028\u2029"),
+        )
+        assertEquals("\"\"", rubyLiteral(""))
+    }
 }

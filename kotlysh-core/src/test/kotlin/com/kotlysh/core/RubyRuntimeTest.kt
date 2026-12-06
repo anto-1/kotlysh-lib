@@ -69,6 +69,16 @@ class RubyRuntimeTest {
     }
 
     @Test
+    fun `rubyLiteral preserves quotes, interpolation syntax, controls, and Unicode as data`(): Unit = runBlocking {
+        val sample = "quotes '\" backslash \\ #{raise 'injected'} #\$0 #@iv #@@cv \u0000\u0001\b\u000C\r\n\t\u2028\u2029 café 😀"
+        ruby {
+            "@iv = 'bad'"().orThrow()
+            val result = "STDOUT.write(${rubyLiteral(sample)}.codepoints.to_s)"().orThrow()
+            assertEquals(sample.codePoints().toArray().toList().toString(), result.stdoutText)
+        }
+    }
+
+    @Test
     fun `Ruby failing diagnostic formatters still return failure and permit reuse`(): Unit = runBlocking {
         val trace = RuntimeTraceBuffer()
         withRuntimeTrace(trace) {
