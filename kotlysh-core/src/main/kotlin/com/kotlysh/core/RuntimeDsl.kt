@@ -18,6 +18,12 @@ data class RuntimeContext(
     companion object Key : CoroutineContext.Key<RuntimeContext>
 }
 
+/** Prevents nested runtime blocks from implicitly dispatching to an outer session. */
+@DslMarker
+@Target(AnnotationTarget.CLASS)
+annotation class KotlyshDsl
+
+@KotlyshDsl
 open class RuntimeScope(
     private val context: CoroutineContext,
     internal val runtimeContext: RuntimeContext,

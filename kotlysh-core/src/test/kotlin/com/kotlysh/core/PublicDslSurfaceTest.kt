@@ -2,11 +2,13 @@ package com.kotlysh.core
 
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.runBlocking
 import java.lang.reflect.Modifier
 import kotlin.coroutines.CoroutineContext
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 class PublicDslSurfaceTest {
     @Test
@@ -37,6 +39,30 @@ class PublicDslSurfaceTest {
             RuntimeCallException::class.java.getMethod("getErrorType").returnType)
         assertEquals(String::class.java,
             RuntimeCallException::class.java.getMethod("getErrorMessage").returnType)
+    }
+
+    @Test
+    fun `RuntimeScope carries a DslMarker while preserving explicit outer qualification and copy`(): Unit = runBlocking {
+        // kotlin.DslMarker uses BINARY retention, so check the compiled annotation classfile bytes.
+        val markerClassBytes = checkNotNull(KotlyshDsl::class.java.getResourceAsStream("KotlyshDsl.class")).use {
+            it.readAllBytes().toString(Charsets.ISO_8859_1)
+        }
+        assertTrue("Lkotlin/DslMarker;" in markerClassBytes, "KotlyshDsl must carry @kotlin.DslMarker")
+        assertTrue(RuntimeScope::class.java.isAnnotationPresent(KotlyshDsl::class.java))
+
+        val result = py {
+            store(listOf(2, 3)) { pyRef ->
+                val explicitOuter = sh {
+                    val shellValue = "printf 4"().orThrow().stdoutText.toInt()
+                    shellValue + this@py.eval<Int>("sum(items)", "items" to pyRef)
+                }
+                val copied = node {
+                    copy(pyRef) { nodeRef -> eval<Int>("items.length", "items" to nodeRef) }
+                }
+                explicitOuter to copied
+            }
+        }
+        assertEquals(9 to 2, result)
     }
 }
 
