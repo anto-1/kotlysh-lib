@@ -2,10 +2,31 @@
 
 const readline = require('readline');
 const vm = require('vm');
+const runInContext = vm.runInContext;
 const isProxy = require('util').types.isProxy;
 const isPromise = require('util').types.isPromise;
 const NativePromise = Promise;
 const promiseThen = Promise.prototype.then;
+const encodeUtf8 = TextEncoder.prototype.encode.bind(new TextEncoder());
+const decodeUtf8 = TextDecoder.prototype.decode.bind(new TextDecoder('utf-8', {fatal: true, ignoreBOM: true}));
+const nativeAtob = atob;
+const nativeBtoa = btoa;
+const fromCharCode = String.fromCharCode;
+// Keep base64/UTF-8 transport independent of shared Buffer and TextEncoder/TextDecoder prototypes.
+function decodeBase64Utf8(encoded) {
+  const binary = nativeAtob(encoded);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return decodeUtf8(bytes);
+}
+function encodeBase64Utf8(text) {
+  const bytes = encodeUtf8(text);
+  const chunks = [];
+  for (let i = 0; i < bytes.length; i += 0x8000) {
+    chunks.push(fromCharCode.apply(null, bytes.subarray(i, i + 0x8000)));
+  }
+  return nativeBtoa(chunks.join(''));
+}
 // Give scriptlets their own language globals. Sharing the driver's globalThis
 // lets ordinary assignments to JSON, Number, or Buffer corrupt the protocol.
 const hostGlobal = globalThis;
@@ -149,7 +170,7 @@ async function dispatch(message) {
   if (message.version !== 1) throw new Error('Unsupported Kotlysh protocol version');
   switch (message.op) {
     case 'exec': {
-      await settlePromiseResult(vm.runInContext(Buffer.from(message.code, 'base64').toString('utf8'), context));
+      await settlePromiseResult(runInContext(decodeBase64Utf8(message.code), context));
       return {kind: 'unit'};
     }
     case 'eval':
@@ -158,8 +179,8 @@ async function dispatch(message) {
       const names = Object.keys(bindings);
       if (names.some(name => !/^[A-Za-z_][A-Za-z0-9_]*$/.test(name))) throw new TypeError('Invalid binding name');
       const values = names.map(name => resolve(bindings[name]));
-      const code = Buffer.from(message.code, 'base64').toString('utf8');
-      const evaluate = vm.runInContext('(async (' + names.join(',') + ') => ({then: void 0, value: (\n' + code + '\n)}))', context);
+      const code = decodeBase64Utf8(message.code);
+      const evaluate = runInContext('(async (' + names.join(',') + ') => ({then: void 0, value: (\n' + code + '\n)}))', context);
       // This fresh promise belongs to the driver. Native then also reads its
       // constructor/species, so keep user prototype hooks out of bookkeeping.
       // Returned user promises retain their own properties and semantics.
@@ -215,7 +236,7 @@ async function main() {
       response = {kind: 'error', type, message};
     }
     response.version = 1;
-    const payload = Buffer.from(JSON.stringify(response), 'utf8').toString('base64');
+    const payload = encodeBase64Utf8(JSON.stringify(response));
     const marker = message.marker + ':' + status;
     writeOut(marker + ':' + payload + '\n');
     writeErr(marker + '\n');

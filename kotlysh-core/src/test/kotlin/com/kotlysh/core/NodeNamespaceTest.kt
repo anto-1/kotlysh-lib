@@ -13,6 +13,17 @@ import kotlin.time.Duration.Companion.seconds
 @Timeout(30)
 class NodeNamespaceTest {
     @Test
+    fun `transport preserves a leading byte order mark in JavaScript source`(): Unit = runBlocking {
+        node {
+            // A hashbang is only valid at the very start of a script.
+            val result = "\uFEFF#!/usr/bin/env node\n42"()
+            assertFalse(result.ok)
+            assertTrue("SyntaxError" in result.stderrText, result.stderrText)
+            assertTrue("#!/usr/bin/env node\n42"().ok)
+        }
+    }
+
+    @Test
     fun `user promise prototype callbacks cannot substitute typed results`(): Unit = runBlocking {
         node {
             assertTrue("""
@@ -152,5 +163,31 @@ class NodeNamespaceTest {
         assertEquals(3, failed.size)
         assertTrue(failed.all { it.errorType == "TypeError" })
         assertFalse(trace.events.filterIsInstance<RuntimeSessionClosed>().single().poisoned)
+    }
+
+    @Test
+    fun `mutating shared Buffer, TextEncoder, TextDecoder, and vm module cannot hijack Node transport`(): Unit = runBlocking {
+        node {
+            assertTrue("""
+                Buffer.from = () => { throw new Error('user Buffer.from'); };
+                Buffer.prototype.toString = () => { throw new Error('user Buffer.toString'); };
+                Buffer.prototype.base64Write = () => { throw new Error('user base64Write'); };
+                Buffer.prototype.utf8Write = () => { throw new Error('user utf8Write'); };
+                TextEncoder.prototype.encode = () => { throw new Error('user TextEncoder'); };
+                TextDecoder.prototype.decode = () => { throw new Error('user TextDecoder'); };
+                globalThis.atob = () => { throw new Error('user atob'); };
+                globalThis.btoa = () => { throw new Error('user btoa'); };
+                const vmModule = require('vm');
+                vmModule.runInContext = () => { throw new Error('user runInContext'); };
+                vmModule.Script = function() { throw new Error('user Script'); };
+                globalThis.retained = 'café 😀';
+                void 0;
+            """(timeout = 5.seconds).ok)
+            assertEquals("café 😀!", eval<String>("retained + '!'"))
+            val execResult = "console.log(retained)"(timeout = 5.seconds)
+            assertTrue(execResult.ok, execResult.stderrText)
+            assertEquals(listOf("café 😀"), execResult.stdout)
+            assertTrue(runtime.isOpen)
+        }
     }
 }
