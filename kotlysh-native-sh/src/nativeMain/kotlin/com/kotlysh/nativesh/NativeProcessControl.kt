@@ -205,3 +205,14 @@ internal fun nativeDrain(fd: Int, scratch: ByteArray, onBytes: (Int) -> Unit) {
         remaining -= count
     }
 }
+
+internal fun decodeWaitStatus(status: Int): Pair<Int?, Int?> {
+    val signal = status and 0x7f
+    if (signal == 0) {
+        return ((status ushr 8) and 0xff) to null
+    }
+    if (signal != 0x7f) {
+        return null to signal
+    }
+    return null to null
+}

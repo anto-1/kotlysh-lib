@@ -20,7 +20,9 @@ import platform.posix.pollfd
 import kotlin.concurrent.AtomicInt
 import kotlin.random.Random
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
 
 data class NativeShellResult(
     val stdout: List<String>,
@@ -80,7 +82,9 @@ class NativeShellSession(
             return dispatch(bytes, marker, budget, outputLimits)
         } catch (failure: Throwable) {
             poisoned = true
-            try { release() } catch (cleanup: Throwable) { failure.addSuppressed(cleanup) }
+            try { release() } catch (cleanup: Throwable) {
+                if (cleanup !== failure) failure.addSuppressed(cleanup)
+            }
             throw failure
         } finally {
             if (!admission.compareAndSet(BUSY, IDLE)) {
@@ -113,7 +117,7 @@ class NativeShellSession(
             checkOpen()
             val waitMs = budget.pollMillis() ?: return false
             if (admission.compareAndSet(IDLE, BUSY)) return true
-            pause(waitMs)
+            pause(minOf(waitMs, 5))
         }
     }
 
@@ -157,7 +161,9 @@ class NativeShellSession(
             nativeNonblocking(stdout.readFd)
             nativeNonblocking(stderr.readFd)
         } catch (failure: Throwable) {
-            try { release() } catch (cleanup: Throwable) { failure.addSuppressed(cleanup) }
+            try { release() } catch (cleanup: Throwable) {
+                if (cleanup !== failure) failure.addSuppressed(cleanup)
+            }
             throw failure
         }
     }
@@ -198,6 +204,7 @@ class NativeShellSession(
         var stdoutEof = false
         var stderrEof = false
         var processExited = false
+        var observedExitStatus: Int? = null
         var offset = 0
         val scratch = ByteArray(4096)
 
@@ -216,7 +223,11 @@ class NativeShellSession(
             while (offset < bytes.size || !capture.stdoutDone || !capture.stderrDone) {
                 checkOpen()
                 if (capture.outputLimited) break
-                if (owned.pollExit() != null) { processExited = true; break }
+                observedExitStatus = owned.pollExit()
+                if (observedExitStatus != null) {
+                    processExited = true
+                    break
+                }
                 val waitMs = budget.pollMillis() ?: break
                 fds[0].fd = if (offset < bytes.size) stdinFd else -1
                 fds[0].events = POLLOUT.convert()
@@ -253,6 +264,15 @@ class NativeShellSession(
 
         if (budget.timedOut || budget.idleTimedOut || processExited || capture.outputLimited) {
             poisoned = true
+            if (processExited && observedExitStatus == null && !capture.outputLimited) {
+                // Allow a root that just closed its pipes during exit to report its status before SIGKILL.
+                val waitDeadline = TimeSource.Monotonic.markNow() + 100.milliseconds
+                while (!waitDeadline.hasPassedNow()) {
+                    observedExitStatus = owned.pollExit()
+                    if (observedExitStatus != null) break
+                    pause(2)
+                }
+            }
             owned.stop()
             // Preserve available output and partial lines without waiting on inherited pipes.
             nativeDrain(stdoutFd, scratch) { capture.consume(true, scratch, it) }
@@ -260,7 +280,9 @@ class NativeShellSession(
             capture.finish()
             release()
         }
-        return NativeShellResult(capture.stdout, capture.stderr, capture.exitCode,
+        val status = observedExitStatus
+        val exitCode = if (status != null) decodeWaitStatus(status).first else capture.exitCode
+        return NativeShellResult(capture.stdout, capture.stderr, exitCode,
             budget.timedOut, budget.idleTimedOut, processExited, capture.outputLimited)
     }
 
@@ -271,9 +293,19 @@ fun <T> nativeSh(
     block: NativeShellSession.() -> T,
 ): T {
     val session = NativeShellSession(shellPath)
+    var failure: Throwable? = null
     return try {
         session.block()
+    } catch (caught: Throwable) {
+        failure = caught
+        throw caught
     } finally {
-        session.close()
+        try {
+            session.close()
+        } catch (cleanup: Throwable) {
+            val original = failure
+            if (original == null) throw cleanup
+            if (cleanup !== original) original.addSuppressed(cleanup)
+        }
     }
 }

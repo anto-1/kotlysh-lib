@@ -252,12 +252,29 @@ class NativeShellSessionTest {
 
                 assertFalse(result.ok)
                 assertTrue(result.processExited)
+                assertEquals(7, result.exitCode)
                 assertFailsWith<IllegalStateException> {
                     "printf 'should-not-run\\n'"()
                 }
             }
         } finally {
             session.close()
+        }
+    }
+
+    @Test
+    fun reportsZeroAndSignalProcessExitsWithoutMarkingOk() {
+        nativeSh {
+            val cleanExit = "exit 0"(timeout = 2.seconds)
+            assertFalse(cleanExit.ok)
+            assertTrue(cleanExit.processExited)
+            assertEquals(0, cleanExit.exitCode)
+        }
+        nativeSh {
+            val signaled = "kill -TERM ${'$'}${'$'}"(timeout = 2.seconds)
+            assertFalse(signaled.ok)
+            assertTrue(signaled.processExited)
+            assertEquals(null, signaled.exitCode)
         }
     }
 

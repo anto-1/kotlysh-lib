@@ -210,15 +210,4 @@ private object NativeProcessRunner {
             budget.timedOut, budget.idleTimedOut, signal, capture.outputLimited)
     }
 
-    private fun decodeWaitStatus(status: Int): Pair<Int?, Int?> {
-        val signal = status and 0x7f
-        if (signal == 0) {
-            return ((status ushr 8) and 0xff) to null
-        }
-        if (signal != 0x7f) {
-            return null to signal
-        }
-        return null to null
-    }
-
 }
