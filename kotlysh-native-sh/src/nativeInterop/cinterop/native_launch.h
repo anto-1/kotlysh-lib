@@ -139,15 +139,20 @@ static inline int kotlysh_spawn(
         /* Free the output pipe slots before opening /dev/null. The parent may
            have reached its descriptor limit when acquiring the final pipe. */
         close(output_read); close(output_write); close(error_read); close(error_write);
-        if (input_read >= 0) {
-            if (dup2(input_read, STDIN_FILENO) < 0) _exit(126);
-        } else {
-            int null_fd = open("/dev/null", O_RDONLY);
-            if (null_fd < 0 || dup2(null_fd, STDIN_FILENO) < 0) _exit(126);
-            if (null_fd != STDIN_FILENO) close(null_fd);
-        }
-        if (input_read >= 0) close(input_read);
         if (input_write >= 0) close(input_write);
+        if (input_read >= 0) {
+            /* The session interpreter opens fd 3 as its script. Even when the
+               pipe already occupies fd 3, clear the pipe's close-on-exec bit. */
+            if (input_read == 3) {
+                if (fcntl(3, F_SETFD, 0) < 0) _exit(126);
+            } else {
+                if (dup2(input_read, 3) < 0) _exit(126);
+                close(input_read);
+            }
+        }
+        int null_fd = open("/dev/null", O_RDONLY);
+        if (null_fd < 0 || dup2(null_fd, STDIN_FILENO) < 0) _exit(126);
+        if (null_fd != STDIN_FILENO) close(null_fd);
         if (cwd && chdir(cwd) != 0) {
             kotlysh_child_message(cwd_error, cwd_error_size);
             _exit(126);

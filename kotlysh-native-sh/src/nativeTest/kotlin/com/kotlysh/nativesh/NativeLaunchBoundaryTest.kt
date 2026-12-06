@@ -32,6 +32,24 @@ class NativeLaunchBoundaryTest {
     }
 
     @Test
+    fun customShellWrapperRunsOnce() {
+        val root = nativeTestTempDirectory("shell-wrapper")
+        val executable = "$root/custom-shell"
+        try {
+            script(executable, """
+                #!/bin/sh
+                export KOTLYSH_WRAPPER_RUNS=x${'$'}{KOTLYSH_WRAPPER_RUNS-}
+                exec /bin/sh "${'$'}@"
+            """.trimIndent())
+            val result = nativeSh(shellPath = executable) {
+                "printf '%s' \"\$KOTLYSH_WRAPPER_RUNS\""()
+            }
+            assertTrue(result.ok, result.stderrText)
+            assertEquals("x", result.stdoutText)
+        } finally { unlink(executable); rmdir(root) }
+    }
+
+    @Test
     fun relativeAndEmptyPathComponentsUseTheRequestedWorkingDirectory() {
         val root = nativeTestTempDirectory("launch")
         val executable = "$root/probe"

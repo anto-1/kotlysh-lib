@@ -137,8 +137,19 @@ class NativeShellSession(
             val stdout = NativePipe().also { output = it }
             val stderr = NativePipe().also { errors = it }
             val owned = NativeOwnedChild().also { child = it }
-            nativeLaunch(owned, shellPath, listOf("-s"), null, emptyMap(), searchPath = false,
-                input = stdin, output = stdout, errors = stderr)
+            // Read scriptlets from descriptor 3 so child commands inherit an empty
+            // stdin (`/dev/null`) instead of consuming completion frames.
+            nativeLaunch(
+                owned,
+                shellPath,
+                listOf("/proc/self/fd/3"),
+                null,
+                emptyMap(),
+                searchPath = false,
+                input = stdin,
+                output = stdout,
+                errors = stderr,
+            )
             stdin.closeRead()
             stdout.closeWrite()
             stderr.closeWrite()
@@ -154,7 +165,14 @@ class NativeShellSession(
     private fun wrapScript(script: String, marker: String): String {
         val statusVariable = "${marker}_status"
         return buildString {
-            appendLine(script.trimEnd())
+            // Isolate each scriptlet as one single-quoted eval word so unclosed
+            // quotes, syntax errors, and unfinished heredocs fail this dispatch
+            // without consuming completion bookkeeping.
+            append("command eval '")
+            for (character in script) {
+                if (character == '\'') append("'\\''") else append(character)
+            }
+            appendLine("'")
             // User printf functions/aliases and status-shaped bindings remain shell state.
             appendLine("$statusVariable=$?")
             appendLine("command printf '%s:%s\\n' '$marker' \"\$$statusVariable\"")
@@ -248,12 +266,12 @@ class NativeShellSession(
 
 }
 
-fun nativeSh(
+fun <T> nativeSh(
     shellPath: String = "/bin/sh",
-    block: NativeShellSession.() -> Unit,
-) {
+    block: NativeShellSession.() -> T,
+): T {
     val session = NativeShellSession(shellPath)
-    try {
+    return try {
         session.block()
     } finally {
         session.close()

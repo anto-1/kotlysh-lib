@@ -132,14 +132,26 @@ class NativeLifetimeBoundaryTest {
     }
 
     @Test
-    fun closingShellStdinReportsExitAndKeepsTheHostAlive() {
-        nativeSh {
-            val source = "exec 0<&-; sleep 1\n#" + "x".repeat(512 * 1024)
-            val result = source(timeout = 2.seconds)
-            assertTrue(result.processExited)
-            assertFalse(result.timedOut)
-            assertFalse(result.idleTimedOut)
-            assertFailsWith<IllegalStateException> { "must not run"() }
+    fun closingShellControlPipeReportsExitAndKeepsTheHostAlive() {
+        val dir = NativeExecScope().execute("/usr/bin/mktemp", "-d", "/tmp/kotlysh-epipe.XXXXXX").stdout.single()
+        val script = "$dir/close-stdin.sh"
+        try {
+            assertTrue(
+                NativeExecScope().execute(
+                    "/bin/sh", "-c",
+                    "printf '#!/bin/sh\\nexec 3<&-\\nexec sleep 2\\n' > '$script' && chmod +x '$script'",
+                ).ok,
+            )
+            nativeSh(shellPath = script) {
+                val source = "#" + "x".repeat(512 * 1024)
+                val result = source(timeout = 2.seconds)
+                assertTrue(result.processExited)
+                assertFalse(result.timedOut)
+                assertFalse(result.idleTimedOut)
+                assertFailsWith<IllegalStateException> { "must not run"() }
+            }
+        } finally {
+            NativeExecScope().execute("/bin/rm", "-rf", dir)
         }
         assertEquals("alive", NativeExecScope().execute("/usr/bin/printf", "%s", "alive").stdout.single())
     }

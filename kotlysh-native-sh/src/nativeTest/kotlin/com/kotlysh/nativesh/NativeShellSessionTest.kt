@@ -260,4 +260,46 @@ class NativeShellSessionTest {
             session.close()
         }
     }
+
+    @Test
+    fun nativeShReturnsBlockResult() {
+        val greeting: String = nativeSh {
+            "printf 'hello native'"().stdoutText
+        }
+        assertEquals("hello native", greeting)
+    }
+
+    @Test
+    fun stdinReadingCommandsSeeEofWithoutConsumingCompletionFrames() {
+        nativeSh {
+            val catResult = "cat"(timeout = 2.seconds)
+            assertTrue(catResult.ok, catResult.stderrText)
+            assertEquals(emptyList(), catResult.stdout)
+
+            val readResult = "read line"(timeout = 2.seconds)
+            assertFalse(readResult.ok)
+            assertFalse(readResult.timedOut)
+            assertFalse(readResult.processExited)
+
+            val after = "printf 'still-framed'"(timeout = 2.seconds)
+            assertTrue(after.ok)
+            assertEquals("still-framed", after.stdoutText)
+        }
+    }
+
+    @Test
+    fun unclosedQuoteFailsDispatchWithoutPoisoningSession() {
+        nativeSh {
+            "kept=before"()
+            val broken = "printf 'unterminated"(timeout = 2.seconds)
+            assertFalse(broken.ok)
+            assertFalse(broken.timedOut)
+            assertFalse(broken.processExited)
+            assertTrue(broken.exitCode != null && broken.exitCode != 0)
+
+            val recovered = "printf '%s' \"\$kept\""(timeout = 2.seconds)
+            assertTrue(recovered.ok, recovered.stderrText)
+            assertEquals("before", recovered.stdoutText)
+        }
+    }
 }
