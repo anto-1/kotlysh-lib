@@ -6,6 +6,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
 import java.nio.file.Path
 import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
@@ -76,8 +77,16 @@ open class RuntimeScope(
 }
 
 class ShScope(context: CoroutineContext, runtimeContext: RuntimeContext) : RuntimeScope(context, runtimeContext)
-class PyScope(context: CoroutineContext, runtimeContext: RuntimeContext) : StructuredRuntimeScope(context, runtimeContext)
-class NodeScope(context: CoroutineContext, runtimeContext: RuntimeContext) : StructuredRuntimeScope(context, runtimeContext)
+class PyScope(
+    context: CoroutineContext,
+    runtimeContext: RuntimeContext,
+    json: Json = Json,
+) : StructuredRuntimeScope(context, runtimeContext, json)
+class NodeScope(
+    context: CoroutineContext,
+    runtimeContext: RuntimeContext,
+    json: Json = Json,
+) : StructuredRuntimeScope(context, runtimeContext, json)
 class RubyScope(context: CoroutineContext, runtimeContext: RuntimeContext) : RuntimeScope(context, runtimeContext)
 
 suspend fun <T> runtime(
@@ -121,17 +130,26 @@ suspend fun <T> py(
     cwd: Path? = null,
     env: Map<String, String> = emptyMap(),
     executable: String? = null,
+    json: Json = Json,
     block: suspend PyScope.() -> T,
-): T = runRuntime(executable?.let(RuntimeSpecs::python) ?: RuntimeSpecs.Python, context, cwd, env, ::PyScope, block)
+): T = runRuntime(
+    executable?.let(RuntimeSpecs::python) ?: RuntimeSpecs.Python,
+    context,
+    cwd,
+    env,
+    { scopeContext, runtimeContext -> PyScope(scopeContext, runtimeContext, json) },
+    block,
+)
 
 fun CoroutineScope.launchPy(
     context: CoroutineContext = EmptyCoroutineContext + Dispatchers.IO,
     cwd: Path? = null,
     env: Map<String, String> = emptyMap(),
     executable: String? = null,
+    json: Json = Json,
     block: suspend PyScope.() -> Unit,
 ): Job = launch(context) {
-    py(EmptyCoroutineContext, cwd, env, executable, block)
+    py(EmptyCoroutineContext, cwd, env, executable, json, block)
 }
 
 suspend fun <T> node(
@@ -139,17 +157,26 @@ suspend fun <T> node(
     cwd: Path? = null,
     env: Map<String, String> = emptyMap(),
     executable: String? = null,
+    json: Json = Json,
     block: suspend NodeScope.() -> T,
-): T = runRuntime(executable?.let(RuntimeSpecs::node) ?: RuntimeSpecs.Node, context, cwd, env, ::NodeScope, block)
+): T = runRuntime(
+    executable?.let(RuntimeSpecs::node) ?: RuntimeSpecs.Node,
+    context,
+    cwd,
+    env,
+    { scopeContext, runtimeContext -> NodeScope(scopeContext, runtimeContext, json) },
+    block,
+)
 
 fun CoroutineScope.launchNode(
     context: CoroutineContext = EmptyCoroutineContext + Dispatchers.IO,
     cwd: Path? = null,
     env: Map<String, String> = emptyMap(),
     executable: String? = null,
+    json: Json = Json,
     block: suspend NodeScope.() -> Unit,
 ): Job = launch(context) {
-    node(EmptyCoroutineContext, cwd, env, executable, block)
+    node(EmptyCoroutineContext, cwd, env, executable, json, block)
 }
 
 suspend fun <T> ruby(

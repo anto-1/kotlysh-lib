@@ -15,7 +15,7 @@ sealed interface RuntimeArgument
 class JsonArgument internal constructor(internal val json: JsonElement) : RuntimeArgument
 
 fun jsonValue(json: JsonElement): JsonArgument = JsonArgument(json)
-inline fun <reified T> value(value: T): JsonArgument = jsonValue(Json.encodeToJsonElement(value))
+inline fun <reified T> value(value: T, json: Json = Json): JsonArgument = jsonValue(json.encodeToJsonElement(value))
 
 /** A returned value and the ordinary stdout, stderr and status of its dispatch. */
 data class Evaluation<T>(val value: T, val execution: RuntimeResult)
@@ -126,7 +126,13 @@ private fun decodeFailureMessage(cause: Exception): String? = try {
 open class StructuredRuntimeScope(
     context: CoroutineContext,
     runtimeContext: RuntimeContext,
+    /** JSON codec used by default for typed [value], [store], [eval], [evaluate], and [read] calls in this session. */
+    val json: Json = Json,
 ) : RuntimeScope(context, runtimeContext) {
+    /** Encode [value] as JSON data using [json] (defaults to this session's [StructuredRuntimeScope.json]). */
+    inline fun <reified T> value(value: T, json: Json = this.json): JsonArgument =
+        jsonValue(json.encodeToJsonElement(value))
+
     /** Evaluate an expression and return framed JSON; print/console output stays separate. */
     suspend fun evaluateJson(
         expression: String,
@@ -236,8 +242,9 @@ open class StructuredRuntimeScope(
 suspend inline fun <reified V, T> StructuredRuntimeScope.store(
     value: V,
     timeout: Duration = 30.seconds,
+    json: Json = this.json,
     noinline block: suspend (RuntimeRef) -> T,
-): T = storeJson(Json.encodeToJsonElement(value), timeout, block)
+): T = storeJson(json.encodeToJsonElement(value), timeout, block)
 
 suspend inline fun <reified T> StructuredRuntimeScope.evaluate(
     expression: String,
@@ -245,10 +252,11 @@ suspend inline fun <reified T> StructuredRuntimeScope.evaluate(
     timeout: Duration = 30.seconds,
     idleTimeout: Duration = timeout,
     output: RuntimeOutputSink? = null,
+    json: Json = this.json,
 ): Evaluation<T> {
     val result = evaluateJson(expression, *bindings, timeout = timeout, idleTimeout = idleTimeout, output = output)
     return try {
-        Evaluation(Json.decodeFromJsonElement<T>(result.value), result.execution)
+        Evaluation(json.decodeFromJsonElement<T>(result.value), result.execution)
     } catch (failure: CancellationException) {
         throw failure
     } catch (failure: Exception) {
@@ -262,7 +270,8 @@ suspend inline fun <reified T> StructuredRuntimeScope.eval(
     timeout: Duration = 30.seconds,
     idleTimeout: Duration = timeout,
     output: RuntimeOutputSink? = null,
-): T = evaluate<T>(expression, *bindings, timeout = timeout, idleTimeout = idleTimeout, output = output).value
+    json: Json = this.json,
+): T = evaluate<T>(expression, *bindings, timeout = timeout, idleTimeout = idleTimeout, output = output, json = json).value
 
 /** Identity belongs to one live interpreter. Cross-session transfer requires an explicit copy. */
 class RuntimeRef internal constructor(
@@ -300,7 +309,8 @@ class RuntimeRef internal constructor(
 suspend inline fun <reified T> StructuredRuntimeScope.read(
     reference: RuntimeRef,
     timeout: Duration = 30.seconds,
-): T = Json.decodeFromJsonElement(readJson(reference, timeout))
+    json: Json = this.json,
+): T = json.decodeFromJsonElement(readJson(reference, timeout))
 
 internal fun RuntimeResult.expectResponse(kind: String): JsonObject {
     if (!ok) throw RuntimeCallException(this)
