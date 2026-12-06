@@ -4,6 +4,7 @@ import com.kotlysh.core.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.selects.select
 import kotlinx.serialization.Serializable
+import java.nio.file.Path
 
 /*
  * A repository survey. Each function below is one runtime doing what it is best at and returning a Kotlin value;
@@ -23,18 +24,20 @@ suspend fun cadence(repo: String): List<Int> = sh {
     "git -C ${shLiteral(repo)} log --reverse --format=%ad --date=format:%Y-%m-%d"().orThrow().stdout
 }.groupingBy { it }.eachCount().values.toList()
 
-/** A table of named probes stays real shell. Held, nothing runs; invoked, each probe gets its own parallel session. */
-suspend fun census(repo: String): Map<String, Int> = sh {
-    val enter = "cd ${shLiteral(repo)}"(defer)
-    val probes = mapOf(
-        "commits" to "git rev-list --count HEAD"(defer),
-        "tracked files" to "git ls-files | wc -l"(defer),
-        "test classes" to "git ls-files '*Test.kt' | wc -l"(defer),
-        "suspend funs" to "git grep -h 'suspend fun' -- '*.kt' | wc -l"(defer),
-        "contributors" to "git shortlog -sn HEAD | wc -l"(defer),
-    )
+/** A table of named probes stays real shell. Deferred without starting a shell; invoked, each gets its own parallel session. */
+suspend fun census(repo: String): Map<String, Int> = coroutineScope {
+    val repoDir = Path.of(repo)
+    val probes = HeldScriptlet.sh {
+        mapOf(
+            "commits" to "git rev-list --count HEAD"(defer),
+            "tracked files" to "git ls-files | wc -l"(defer),
+            "test classes" to "git ls-files '*Test.kt' | wc -l"(defer),
+            "suspend funs" to "git grep -h 'suspend fun' -- '*.kt' | wc -l"(defer),
+            "contributors" to "git shortlog -sn HEAD | wc -l"(defer),
+        )
+    }
     probes.mapValues { (_, probe) ->
-        async { sh { enter().orThrow(); probe().orThrow().stdoutText.trim().toInt() } }
+        async { sh(cwd = repoDir) { probe().orThrow().stdoutText.trim().toInt() } }
     }.mapValues { it.value.await() }
 }
 
