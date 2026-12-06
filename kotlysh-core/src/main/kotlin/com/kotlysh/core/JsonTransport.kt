@@ -91,8 +91,8 @@ internal fun JsonElement.immutableJsonSnapshot(
 private class JsonSnapshotFrame(val source: JsonElement) {
     private val members = (source as? JsonObject)?.entries?.iterator()
     private val items = (source as? JsonArray)?.iterator()
-    private val objectCopy = linkedMapOf<String, JsonElement>()
-    private val arrayCopy = mutableListOf<JsonElement>()
+    private val objectCopy = if (members != null) linkedMapOf<String, JsonElement>() else null
+    private val arrayCopy = if (members == null) mutableListOf<JsonElement>() else null
     private var memberName: String? = null
 
     fun hasNext(): Boolean = members?.hasNext() ?: checkNotNull(items).hasNext()
@@ -106,31 +106,34 @@ private class JsonSnapshotFrame(val source: JsonElement) {
     }
 
     fun append(value: JsonElement) {
-        if (members != null) objectCopy[checkNotNull(memberName)] = value else arrayCopy.add(value)
+        val map = objectCopy
+        if (map != null) map[checkNotNull(memberName)] = value else checkNotNull(arrayCopy).add(value)
     }
 
-    fun finish(): JsonElement = if (members != null) {
-        JsonObject(Collections.unmodifiableMap(objectCopy))
-    } else {
-        JsonArray(arrayCopy.immutableSnapshot())
+    fun finish(): JsonElement {
+        val map = objectCopy
+        return if (map != null) {
+            JsonObject(Collections.unmodifiableMap(map))
+        } else {
+            JsonArray(Collections.unmodifiableList(checkNotNull(arrayCopy)))
+        }
     }
 }
 
 /** Keep JSON strings exact when a UTF-8 writer cannot represent a lone UTF-16 code unit. */
-internal fun String.escapeUnpairedSurrogates(): String = buildString(length) {
-    for (index in this@escapeUnpairedSurrogates.indices) {
-        val character = this@escapeUnpairedSurrogates[index]
-        val unpaired = when {
-            character.isHighSurrogate() -> index + 1 == this@escapeUnpairedSurrogates.length ||
-                !this@escapeUnpairedSurrogates[index + 1].isLowSurrogate()
-            character.isLowSurrogate() -> index == 0 || !this@escapeUnpairedSurrogates[index - 1].isHighSurrogate()
-            else -> false
-        }
-        if (unpaired) {
-            append("\\u")
-            append(character.code.toString(16).padStart(4, '0'))
-        } else {
-            append(character)
+internal fun String.escapeUnpairedSurrogates(): String {
+    val first = firstUnpairedSurrogateIndex()
+    if (first < 0) return this
+    return buildString(length + 5) {
+        append(this@escapeUnpairedSurrogates, 0, first)
+        for (index in first until this@escapeUnpairedSurrogates.length) {
+            val character = this@escapeUnpairedSurrogates[index]
+            if (isUnpairedSurrogateAt(index)) {
+                append("\\u")
+                append(character.code.toString(16).padStart(4, '0'))
+            } else {
+                append(character)
+            }
         }
     }
 }

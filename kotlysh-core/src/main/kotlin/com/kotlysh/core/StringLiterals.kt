@@ -7,7 +7,7 @@ package com.kotlysh.core
  */
 fun shLiteral(value: String): String {
     require('\u0000' !in value) { "A shell argument cannot contain NUL" }
-    require(value.indices.none { isUnpairedSurrogate(value, it) }) {
+    require(value.firstUnpairedSurrogateIndex() < 0) {
         "A shell argument cannot contain an unpaired UTF-16 surrogate"
     }
     return buildString {
@@ -37,7 +37,7 @@ fun jsLiteral(value: String): String = quotedStringLiteral(value)
  * Unpaired UTF-16 surrogates are rejected because Ruby UTF-8 string literals forbid them.
  */
 fun rubyLiteral(value: String): String {
-    require(value.indices.none { isUnpairedSurrogate(value, it) }) {
+    require(value.firstUnpairedSurrogateIndex() < 0) {
         "A Ruby string literal cannot contain an unpaired UTF-16 surrogate"
     }
     return quotedStringLiteral(value, escapeHash = true)
@@ -56,7 +56,7 @@ private fun quotedStringLiteral(value: String, escapeHash: Boolean = false): Str
             '\t' -> append("\\t")
             '\b' -> append("\\b")
             '\u000C' -> append("\\f")
-            else -> if (character < ' ' || character == '\u2028' || character == '\u2029' || isUnpairedSurrogate(value, index)) {
+            else -> if (character < ' ' || character == '\u2028' || character == '\u2029' || value.isUnpairedSurrogateAt(index)) {
                 append("\\u")
                 append(character.code.toString(16).padStart(4, '0'))
             } else {
@@ -65,10 +65,4 @@ private fun quotedStringLiteral(value: String, escapeHash: Boolean = false): Str
         }
     }
     append('"')
-}
-
-private fun isUnpairedSurrogate(value: String, index: Int): Boolean = when {
-    value[index].isHighSurrogate() -> index + 1 == value.length || !value[index + 1].isLowSurrogate()
-    value[index].isLowSurrogate() -> index == 0 || !value[index - 1].isHighSurrogate()
-    else -> false
 }

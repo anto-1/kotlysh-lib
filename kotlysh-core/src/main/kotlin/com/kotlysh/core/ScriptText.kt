@@ -24,15 +24,18 @@ internal fun String.requireUtf8Source() {
     }
 }
 
+internal fun String.isUnpairedSurrogateAt(index: Int): Boolean {
+    val character = this[index]
+    return when {
+        character.isHighSurrogate() -> index + 1 == length || !this[index + 1].isLowSurrogate()
+        character.isLowSurrogate() -> index == 0 || !this[index - 1].isHighSurrogate()
+        else -> false
+    }
+}
+
 internal fun String.firstUnpairedSurrogateIndex(): Int {
     for (index in indices) {
-        val character = this[index]
-        val paired = when {
-            character.isHighSurrogate() -> index + 1 < length && this[index + 1].isLowSurrogate()
-            character.isLowSurrogate() -> index > 0 && this[index - 1].isHighSurrogate()
-            else -> true
-        }
-        if (!paired) return index
+        if (isUnpairedSurrogateAt(index)) return index
     }
     return -1
 }
