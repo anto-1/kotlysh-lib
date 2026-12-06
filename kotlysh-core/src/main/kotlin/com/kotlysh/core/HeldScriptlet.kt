@@ -1,15 +1,15 @@
 package com.kotlysh.core
 
-/** The type of the [hold] execution modifier. */
-class HoldExecution internal constructor() {
-    override fun toString(): String = "hold"
+/** The type of the [defer] execution modifier. */
+class DeferExecution internal constructor() {
+    override fun toString(): String = "defer"
 }
 
 /**
- * Execution modifier for string invocation: `"code"(hold)` keeps the ordinary
+ * Execution modifier for string invocation: `"code"(defer)` keeps the ordinary
  * scriptlet form and returns a [HeldScriptlet] instead of executing it.
  */
-val hold: HoldExecution = HoldExecution()
+val defer: DeferExecution = DeferExecution()
 
 /**
  * A scriptlet whose execution is on hold. It records its normalized source and

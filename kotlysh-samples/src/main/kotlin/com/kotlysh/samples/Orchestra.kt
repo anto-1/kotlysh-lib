@@ -25,13 +25,13 @@ suspend fun cadence(repo: String): List<Int> = sh {
 
 /** A table of named probes stays real shell. Held, nothing runs; invoked, each probe gets its own parallel session. */
 suspend fun census(repo: String): Map<String, Int> = sh {
-    val enter = "cd ${shLiteral(repo)}"(hold)
+    val enter = "cd ${shLiteral(repo)}"(defer)
     val probes = mapOf(
-        "commits" to "git rev-list --count HEAD"(hold),
-        "tracked files" to "git ls-files | wc -l"(hold),
-        "test classes" to "git ls-files '*Test.kt' | wc -l"(hold),
-        "suspend funs" to "git grep -h 'suspend fun' -- '*.kt' | wc -l"(hold),
-        "contributors" to "git shortlog -sn HEAD | wc -l"(hold),
+        "commits" to "git rev-list --count HEAD"(defer),
+        "tracked files" to "git ls-files | wc -l"(defer),
+        "test classes" to "git ls-files '*Test.kt' | wc -l"(defer),
+        "suspend funs" to "git grep -h 'suspend fun' -- '*.kt' | wc -l"(defer),
+        "contributors" to "git shortlog -sn HEAD | wc -l"(defer),
     )
     probes.mapValues { (_, probe) ->
         async { sh { enter().orThrow(); probe().orThrow().stdoutText.trim().toInt() } }

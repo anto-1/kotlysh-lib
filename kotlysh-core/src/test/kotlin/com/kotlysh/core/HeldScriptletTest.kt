@@ -18,8 +18,8 @@ class HeldScriptletTest {
         withRuntimeTrace(trace) {
             sh {
                 val probes = mapOf(
-                    "user" to "id -un"(hold),
-                    "count" to "echo \$((++count))"(hold),
+                    "user" to "id -un"(defer),
+                    "count" to "echo \$((++count))"(defer),
                 )
                 assertEquals(0, trace.events.count { it is RuntimeDispatchStarted })
 
@@ -33,8 +33,8 @@ class HeldScriptletTest {
 
     @Test
     fun `held scriptlets outlive their block and run in any session of their runtime`(): Unit = runBlocking {
-        val bump = sh { "echo \$((++count))"(hold) }
-        val steps = py { listOf("print('one')"(hold), "print('two')"(hold)) }
+        val bump = sh { "echo \$((++count))"(defer) }
+        val steps = py { listOf("print('one')"(defer), "print('two')"(defer)) }
 
         assertEquals("sh", bump.runtime)
         assertEquals("echo \$((++count))", bump.script)
@@ -49,27 +49,27 @@ class HeldScriptletTest {
             val unit = """
                 printf 'first\n'
                 printf 'second\n'
-            """(hold)
+            """(defer)
             assertEquals("printf 'first\\n'\nprintf 'second\\n'", unit.script)
             assertEquals(listOf("first", "second"), unit().stdout)
 
             val lines = RuntimeOutputBuffer()
             unit(output = lines)
             assertEquals(listOf("first", "second"), lines.stdout)
-            assertTrue("sleep 5"(hold)(timeout = 200.milliseconds).timedOut)
+            assertTrue("sleep 5"(defer)(timeout = 200.milliseconds).timedOut)
         }
     }
 
     @Test
     fun `a held scriptlet is refused by another runtime without disturbing it`(): Unit = runBlocking {
-        val shell = sh { "echo shell"(hold) }
+        val shell = sh { "echo shell"(defer) }
         py {
             val failure = assertFailsWith<IllegalArgumentException> { shell() }
             assertEquals("A scriptlet held for sh cannot run in a py session", failure.message)
             assertEquals(4, eval<Int>("2 + 2"))
             // The modifier and the reference-retaining hold(...) coexist in structured scopes.
             assertEquals(3, hold("[1, 2, 3]") { items -> eval<Int>("len(items)", "items" to items) })
-            assertEquals("held", "print('held')"(hold)().stdoutText)
+            assertEquals("held", "print('held')"(defer)().stdoutText)
         }
     }
 }
