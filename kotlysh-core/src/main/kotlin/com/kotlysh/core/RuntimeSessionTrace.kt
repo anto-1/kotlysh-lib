@@ -1,6 +1,7 @@
 package com.kotlysh.core
 
 import java.security.MessageDigest
+import java.util.HexFormat
 
 /**
  * Owns trace admission, terminal facts and serialized observer delivery.
@@ -177,9 +178,13 @@ internal class RuntimeSessionTrace(
     private fun elapsedMillisSince(startedAtNanos: Long): Long =
         ((System.nanoTime() - startedAtNanos).coerceAtLeast(0L) / 1_000_000L)
 
-    private fun String.sha256(): String = MessageDigest.getInstance("SHA-256")
-        .digest(toByteArray(Charsets.UTF_8))
-        .joinToString("") { byte -> "%02x".format(byte) }
+    private fun String.sha256(): String = HEX_FORMAT.formatHex(
+        MessageDigest.getInstance("SHA-256").digest(toByteArray(Charsets.UTF_8)),
+    )
+
+    private companion object {
+        val HEX_FORMAT: HexFormat = HexFormat.of()
+    }
 }
 
 internal fun Throwable.suppressOnce(other: Throwable) {
