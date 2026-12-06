@@ -2,6 +2,7 @@ package com.kotlysh.nativesh
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -135,5 +136,18 @@ class NativeOutputCaptureTest {
         assertEquals(listOf("abc"), capture.stdout)
         assertEquals(listOf("def"), capture.stderr)
         assertTrue(capture.outputLimited)
+    }
+
+    @Test
+    fun conflictingCompletionStatusesAcrossStreamsAreRejected() {
+        val capture = NativeOutputCapture(NativeOutputLimits(4, 128), "__done__")
+        val stdoutFrame = "out__done__:0\n".encodeToByteArray()
+        val stderrFrame = "err__done__:7\n".encodeToByteArray()
+        capture.consume(true, stdoutFrame, stdoutFrame.size)
+        assertFailsWith<IllegalStateException> {
+            capture.consume(false, stderrFrame, stderrFrame.size)
+        }
+        assertEquals(listOf("out"), capture.stdout)
+        assertEquals(listOf("err"), capture.stderr)
     }
 }

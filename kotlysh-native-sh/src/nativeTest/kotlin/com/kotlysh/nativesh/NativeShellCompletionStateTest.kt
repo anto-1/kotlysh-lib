@@ -44,6 +44,22 @@ class NativeShellCompletionStateTest {
     }
 
     @Test
+    fun commandAliasStaysAvailableWithoutInterceptingCompletion() {
+        nativeSh {
+            assertTrue("alias command='echo user-command '"(timeout = 1.seconds).ok)
+            val invoked = "command printf payload"(timeout = 1.seconds)
+            assertTrue(invoked.ok)
+            assertEquals(listOf("user-command printf payload"), invoked.stdout)
+            val failed = "false"(timeout = 1.seconds)
+            assertEquals(1, failed.exitCode)
+            assertFalse(failed.timedOut)
+            assertFalse(failed.processExited)
+            assertTrue("unalias command"(timeout = 1.seconds).ok)
+            assertEquals(listOf("ok"), "command printf '%s' ok"(timeout = 1.seconds).stdout)
+        }
+    }
+
+    @Test
     fun readonlyStatusVariableCannotChangeTheFragmentExitCode() {
         nativeSh {
             val failed = "readonly __kotlysh_status=0; set -- 'user argument'; false"(timeout = 1.seconds)

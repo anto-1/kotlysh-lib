@@ -168,16 +168,16 @@ class NativeShellSession(
             // Isolate each scriptlet as one single-quoted eval word so unclosed
             // quotes, syntax errors, and unfinished heredocs fail this dispatch
             // without consuming completion bookkeeping.
-            append("command eval '")
+            append("\\command eval '")
             for (character in script) {
                 if (character == '\'') append("'\\''") else append(character)
             }
             appendLine("'")
-            // User printf functions/aliases and status-shaped bindings remain shell state.
+            // User printf functions, command aliases and status-shaped bindings remain shell state.
             appendLine("$statusVariable=$?")
-            appendLine("command printf '%s:%s\\n' '$marker' \"\$$statusVariable\"")
-            appendLine("command printf '%s:%s\\n' '$marker' \"\$$statusVariable\" >&2")
-            appendLine("command unset '$statusVariable'")
+            appendLine("\\command printf '%s:%s\\n' '$marker' \"\$$statusVariable\"")
+            appendLine("\\command printf '%s:%s\\n' '$marker' \"\$$statusVariable\" >&2")
+            appendLine("\\command unset '$statusVariable'")
         }
     }
 

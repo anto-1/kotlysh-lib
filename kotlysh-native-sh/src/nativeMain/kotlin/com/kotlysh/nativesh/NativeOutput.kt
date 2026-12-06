@@ -61,6 +61,8 @@ internal class NativeOutputCapture(private val limits: NativeOutputLimits, marke
                 if (status != null) {
                     probeSize = 0
                     emitPartial()
+                    val peer = (if (this === output) errors else output).exitCode
+                    check(peer == null || peer == status) { "Conflicting completion statuses from native shell" }
                     exitCode = status
                 } else {
                     flushProbe()
