@@ -196,6 +196,33 @@ class RuntimeJsonNumberBoundaryTest {
     }
 
     @Test
+    fun `non-lowercase bare boolean literals fail before dispatch and leave sessions usable`(): Unit = runBlocking {
+        val trace = RuntimeTraceBuffer()
+        withRuntimeTrace(trace) {
+            eachRuntime {
+                for (literal in listOf("TRUE", "True", "FALSE", "False", "tRuE", "fAlSe", "NULL", "undefined")) {
+                    val input = JsonUnquotedLiteral(literal)
+                    assertFailsWith<IllegalArgumentException>(literal) { storeJson(input) {} }
+                    assertFailsWith<IllegalArgumentException>(literal) {
+                        evaluateJson("payload", "payload" to jsonValue(input))
+                    }
+                    val nested = JsonObject(mapOf("flag" to JsonArray(listOf(input))))
+                    assertFailsWith<IllegalArgumentException>(literal) { storeJson(nested) {} }
+                }
+                for (literal in listOf("true", "false")) {
+                    val input = JsonUnquotedLiteral(literal)
+                    assertEquals(JsonPrimitive(literal.toBooleanStrict()), evaluateJson("payload", "payload" to jsonValue(input)).value)
+                }
+                assertTrue(runtime.isOpen)
+                assertEquals(42, eval<Int>("42"))
+            }
+        }
+        assertEquals(List(6) { "eval" }, trace.events.filterIsInstance<RuntimeDispatchStarted>().map { it.operation })
+        assertTrue(trace.events.filterIsInstance<RuntimeDispatchFailed>().isEmpty())
+        assertTrue(trace.events.filterIsInstance<RuntimeSessionClosed>().none { it.poisoned })
+    }
+
+    @Test
     fun `strings resembling invalid numeric literals remain ordinary data`(): Unit = runBlocking {
         eachRuntime {
             val input = JsonArray(listOf("+1", "01", ".5", "1.").map(::JsonPrimitive))

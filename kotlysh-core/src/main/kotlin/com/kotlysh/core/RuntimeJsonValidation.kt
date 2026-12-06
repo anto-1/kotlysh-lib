@@ -73,7 +73,7 @@ internal fun JsonElement.validateRuntimeJsonLiterals(runtime: String) {
             is JsonArray -> cursors.addLast(element.iterator())
             is JsonPrimitive -> check(
                 element.isString || element == JsonNull ||
-                    element.content == "true" || element.content == "false" ||
+                    element.isStrictJsonBoolean() ||
                     jsonNumberSyntax.matches(element.content),
             ) { "Malformed JSON literal from $runtime" }
         }
@@ -87,8 +87,12 @@ internal fun validatedJsonSnapshot(
 ): JsonElement = element.immutableJsonSnapshot { validateJsonPrimitive(it, policy) }
 
 private fun validateJsonPrimitive(element: JsonPrimitive, policy: RuntimeJsonNumberPolicy) {
-    if (!element.isString && element != JsonNull && element.booleanOrNull == null) {
+    if (!element.isString && element != JsonNull && !element.isStrictJsonBoolean()) {
         require(jsonNumberSyntax.matches(element.content)) { "JSON numbers must use standard JSON syntax" }
         policy.validate(element.content)
     }
 }
+
+// kotlinx.serialization's booleanOrNull matches case-insensitively; RFC 8259 requires lowercase.
+private fun JsonPrimitive.isStrictJsonBoolean(): Boolean =
+    !isString && (content == "true" || content == "false")
