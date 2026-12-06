@@ -41,10 +41,11 @@ static inline int kotlysh_prepare_launch(
     while (names && names[overrides]) ++overrides;
     while (arguments[argument_count]) ++argument_count;
     size_t pointer_limit = SIZE_MAX / sizeof(char *);
+    size_t shell_argument_count = argument_count > 0 ? argument_count : 1;
     if (overrides >= pointer_limit || inherited > pointer_limit - overrides - 1 ||
-        argument_count > pointer_limit - 2) { errno = ENOMEM; return -1; }
+        shell_argument_count > pointer_limit - 2) { errno = ENOMEM; return -1; }
     plan->environment = calloc(inherited + overrides + 1, sizeof(char *));
-    plan->shell_arguments = calloc(argument_count + 2, sizeof(char *));
+    plan->shell_arguments = calloc(shell_argument_count + 2, sizeof(char *));
     if (!plan->environment || !plan->shell_arguments) return -1;
     size_t used = 0;
     for (size_t i = 0; i < inherited; ++i) {

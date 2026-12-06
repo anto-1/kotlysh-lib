@@ -147,5 +147,13 @@ int main(void) {
     assert(live_allocations == 0);
     check_pipe_normalization_rollback(0);
     check_pipe_normalization_rollback(1);
+    char *empty_arguments[] = {NULL};
+    kotlysh_launch_plan empty_plan;
+    assert(kotlysh_prepare_launch(&empty_plan, "script", empty_arguments, NULL, NULL, 1) == 0);
+    empty_plan.shell_arguments[1] = empty_plan.paths[0];
+    assert(empty_plan.shell_arguments[0] != NULL);
+    assert(empty_plan.shell_arguments[2] == NULL);
+    kotlysh_free_launch(&empty_plan);
+    assert(live_allocations == 0);
     return 0;
 }
