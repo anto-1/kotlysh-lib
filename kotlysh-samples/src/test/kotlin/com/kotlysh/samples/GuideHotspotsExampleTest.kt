@@ -9,16 +9,16 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-/** The README's opening example is the [hotspots] sample: shown as it ships, and working. */
+/** The tour in GUIDE.md shows the runnable [hotspots] sample. */
 @Timeout(60)
-class ReadmeOpeningExampleTest {
+class GuideHotspotsExampleTest {
     private val sample = "kotlysh-samples/src/main/kotlin/com/kotlysh/samples/Hotspots.kt"
 
     @Test
-    fun `the opening example ranks the files of the directory it runs in`(): Unit = runBlocking {
+    fun `the hotspots example ranks the files of the directory it runs in`(): Unit = runBlocking {
         assumeTrue(
             runCatching { exec(listOf("git", "log", "-1", "--format=%H")).ok }.getOrDefault(false),
-            "The opening example reads the history of the repository it runs in",
+            "The hotspots example reads the history of the repository it runs in",
         )
         val found = hotspots()
         assertTrue(found.size in 1..5, found.toString())
@@ -28,12 +28,12 @@ class ReadmeOpeningExampleTest {
     }
 
     @Test
-    fun `the README shows the sample exactly as it ships`() {
+    fun `the guide shows the sample exactly as it ships`() {
         val root = generateSequence(File("").absoluteFile) { it.parentFile }
-            .first { File(it, "README.md").isFile && File(it, sample).isFile }
+            .first { File(it, "GUIDE.md").isFile && File(it, sample).isFile }
         val shipped = File(root, sample).readText()
         val shown = "@Serializable" + shipped.substringAfter("@Serializable").substringBefore("\nfun main").trimEnd()
         assertTrue(shown.lines().size > 30, "Expected the whole example between @Serializable and main")
-        assertTrue(shown in File(root, "README.md").readText(), "README.md no longer shows $sample as it ships")
+        assertTrue(shown in File(root, "GUIDE.md").readText(), "GUIDE.md no longer shows $sample as it ships")
     }
 }

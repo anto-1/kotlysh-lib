@@ -26,7 +26,7 @@ tasks.test {
 
 tasks.register<JavaExec>("runHotspots") {
     group = "application"
-    description = "Rank a git repository's files by size and churn: the README's closing tour example."
+    description = "Rank a git repository's files by size and churn: the guide's closing tour example."
     classpath = sourceSets.main.get().runtimeClasspath
     mainClass.set("com.kotlysh.samples.HotspotsKt")
     // Surveys this repository unless -Prepo=/path/to/another names a different one.

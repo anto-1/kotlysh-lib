@@ -1,6 +1,7 @@
 package com.kotlysh.core
 
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -16,9 +17,37 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
-/** The README's examples, kept compiling and behaving as written. */
+/** Executable examples from the README and public guide. */
 @Timeout(60)
 class ReadmeExamplesTest {
+    @Test
+    fun `the opening example fans out shells then loops over one Python session`(): Unit = runBlocking {
+        val total: Int = withTimeout(2.seconds) {
+            // Five shells, each one slow, all running at once.
+            val numbers: List<Int> = (1..5).map { n ->
+                async {
+                    sh(env = mapOf("N" to n.toString())) {
+                        "sleep 0.\$N; echo \"\$N\""().orThrow().stdoutText.toInt()
+                    }
+                }
+            }.awaitAll()
+
+            // One Python session keeps state alive across a Kotlin loop; values travel as bindings.
+            py {
+                """
+                    total = 0
+                    def add_square(n):
+                        global total
+                        total += n * n
+                        return total
+                """().orThrow()
+                for (n in numbers) eval<Int>("add_square(n)", "n" to value(n))
+                eval<Int>("total")
+            }
+        }
+        assertEquals(55, total)
+    }
+
     @Test
     fun `Python returns values with their dispatch and keeps live objects`(): Unit = runBlocking {
         val longest = py {
@@ -117,6 +146,7 @@ class ReadmeExamplesTest {
         assertEquals(text, sh { "printf '%s' ${shLiteral(text)}"().stdoutText })
         assertEquals(text, py { "print(${pythonLiteral(text)}, end='')"().stdoutText })
         assertEquals(text, node { "process.stdout.write(${jsLiteral(text)})"().stdoutText })
+        assertEquals(text, ruby { "STDOUT.write(${rubyLiteral(text)})"().stdoutText })
         assertEquals("\"the shell's \$HOME \\#{raw}\"", rubyLiteral(text))
     }
 

@@ -10,6 +10,7 @@ class MaintainedDslSyntaxTest {
         "kotlysh-samples/src/main/kotlin/com/kotlysh/samples/PolyglotDemo.kt",
         "kotlysh-samples/src/main/kotlin/com/kotlysh/samples/Hotspots.kt",
         "README.md",
+        "GUIDE.md",
     )
 
     @Test

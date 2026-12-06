@@ -7,7 +7,7 @@ import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.Serializable
 import kotlin.time.Duration.Companion.seconds
 
-// The README's opening example, exactly as it is shown there: which files under
+// The sample in the guide's final tour step: which files under
 // the working directory of a git repository are both large and changed often?
 
 @Serializable
