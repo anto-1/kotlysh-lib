@@ -78,8 +78,8 @@ suspend fun seal(repo: String, sources: List<String>): String = coroutineScope {
         }.onAwait { it }
         async {
             py {
-                "import hashlib, os"().orThrow()
-                eval<String>("hashlib.sha256(b''.join(open(os.path.join(root, path), 'rb').read() for path in paths)).hexdigest()[:16]", root, paths)
+                "import hashlib, pathlib"().orThrow()
+                eval<String>("hashlib.sha256(b''.join(pathlib.Path(root, path).read_bytes() for path in paths)).hexdigest()[:16]", root, paths)
             } + " by hashlib"
         }.onAwait { it }
         async {
@@ -101,26 +101,34 @@ suspend fun seal(repo: String, sources: List<String>): String = coroutineScope {
 suspend fun render(census: Map<String, Int>, survey: Survey, cadence: List<Int>, timeline: List<Lane>): String = node {
     """
         const bars = entries => {
-          const most = Math.max(...entries.map(entry => entry.lines));
+          if (entries.length === 0) return ['   (none)'];
+          const most = Math.max(1, ...entries.map(entry => entry.lines));
           return entries.map(({name, lines}) => '   ' + name.padEnd(38) + '█'.repeat(Math.ceil(lines / most * 36)) + ' ' + lines);
         }
-        const spark = counts => counts.map(n => '▁▂▃▄▅▆▇█'[Math.min(7, Math.floor(n / Math.max(...counts) * 8))]).join('');
+        const spark = counts => {
+          if (counts.length === 0) return '(none)';
+          const peak = Math.max(1, ...counts);
+          return counts.map(n => '▁▂▃▄▅▆▇█'[Math.min(7, Math.floor(n / peak * 8))]).join('');
+        }
         const chart = (lanes, width = 84) => {
-          const end = Math.max(...lanes.map(lane => lane.to)), at = t => Math.min(width - 1, Math.floor(t / end * width));
+          if (lanes.length === 0) return ['   (no trace events)'];
+          const end = Math.max(0, ...lanes.map(lane => lane.to));
+          const scale = Math.max(1, end);
+          const at = t => Math.min(width - 1, Math.max(0, Math.floor(t / scale * width)));
           const color = {sh: 36, py: 33, node: 32};
           return lanes.map(lane => {
             const row = Array(width).fill(' ');
             for (let i = at(lane.from); i <= at(lane.to); i++) row[i] = '─';
             for (const [from, to] of lane.busy) for (let i = at(from); i <= at(to); i++) row[i] = '█';
             if (lane.killed) row[at(lane.to)] = '✗';
-            return '   \x1b[' + color[lane.runtime] + 'm' + lane.runtime.padEnd(5) + row.join('') + '\x1b[0m';
+            return '   \x1b[' + (color[lane.runtime] ?? 37) + 'm' + lane.runtime.padEnd(5) + row.join('') + '\x1b[0m';
           }).concat('        0' + String(end + ' ms').padStart(width - 1));
         }
         globalThis.report = (census, survey, cadence, timeline) => [
           '', ' ' + Object.entries(census).map(([name, count]) => count + ' ' + name).join(' · '),
           '', ' Kotlin by module', ...bars(survey.modules),
           '', ' Largest files', ...bars(survey.largest),
-          '', ' Commits per active day', '   ' + spark(cadence) + '  peak ' + Math.max(...cadence),
+          '', ' Commits per active day', '   ' + spark(cadence) + '  peak ' + (cadence.length === 0 ? 0 : Math.max(...cadence)),
           '', ' What ran, as the runtime recorded it   █ running  ─ alive  ✗ killed', ...chart(timeline), '',
         ].join('\n');
     """().orThrow()
@@ -132,6 +140,7 @@ suspend fun render(census: Map<String, Int>, survey: Survey, cadence: List<Int>,
 
 /** One lane per interpreter: when it lived, when it worked, and whether it was killed. */
 fun timeline(events: List<RuntimeTraceEvent>): List<Lane> {
+    if (events.isEmpty()) return emptyList()
     val origin = events.minOf { it.atEpochMillis }
     return events.groupBy { it.sessionId }.values.map { session ->
         val started = session.filterIsInstance<RuntimeDispatchStarted>().associate { it.dispatchId to it.atEpochMillis - origin }
