@@ -113,10 +113,11 @@ class ReadmeExamplesTest {
 
     @Test
     fun `literal helpers encode data placed in source`(): Unit = runBlocking {
-        val text = "O'Reilly's \$HOME"
+        val text = "the shell's \$HOME #{raw}"
         assertEquals(text, sh { "printf '%s' ${shLiteral(text)}"().stdoutText })
         assertEquals(text, py { "print(${pythonLiteral(text)}, end='')"().stdoutText })
         assertEquals(text, node { "process.stdout.write(${jsLiteral(text)})"().stdoutText })
+        assertEquals("\"the shell's \$HOME \\#{raw}\"", rubyLiteral(text))
     }
 
     @Test

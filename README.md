@@ -251,22 +251,24 @@ More in [One-shot commands](#one-shot-commands).
 
 ### 11. Treat scriptlets as data
 
-A scriptlet can be named, collected or chosen before it runs. The `hold`
+A scriptlet can be named, collected or chosen before it runs. The `defer`
 modifier keeps the `"code"()` form, so scriptlets stored in values, lists and
 maps still read as code.
 
 ```kotlin
-sh {
-    val probes = mapOf(
-        "commits" to "git rev-list --count HEAD"(hold),
-        "files" to "git ls-files | wc -l"(hold),
+val probes = HeldScriptlet.sh {
+    mapOf(
+        "commits" to "git rev-list --count HEAD"(defer),
+        "files" to "git ls-files | wc -l"(defer),
     )
-    val commits = probes.getValue("commits")().orThrow().stdoutText
 }
+
+val commits = sh { probes.getValue("commits")().orThrow().stdoutText }
 ```
 
-`"code"(hold)` dispatches nothing and returns a `HeldScriptlet`, which runs in
-whichever session of the same runtime invokes it.
+`HeldScriptlet.sh` declares the probes without starting a shell. Use `.py`,
+`.node`, `.ruby`, or `.forRuntime(spec)` for another interpreter. Inside a live
+session, `"code"(defer)` also records a scriptlet for later execution.
 
 ### 12. Trace a run
 
@@ -399,25 +401,24 @@ Then change it, run it again, and watch what happens:
 ## See it run
 
 `./gradlew :kotlysh-samples:runOrchestra -q` surveys a repository across
-thirteen interpreters in well under a second, races three runtimes to
+twelve interpreters in well under a second, races three runtimes to
 fingerprint the sources, and ends by charting itself from its own trace:
 
 ```
  What ran, as the runtime recorded it   █ running  ─ alive  ✗ killed
-   sh   ─███████████───────
-   sh                      ────────────────────────
-   sh                      █████───────
-   sh                      ████████─────
-   sh                       ███████─────
-   sh                       ███████████───────
-   sh                       ███████████───────
-   sh                       ███████─────
-   sh                       ████████────
-   py                                   ─██████████████████████████████████████─██████──────
-   sh                                       ███████──────
-   py                                       ██████████████████████████────✗
-   node                                     ██████████████████████████────✗
-        0                                                                             266 ms
+   sh   ──████████████─────────
+   sh                           ─█████───────
+   sh                            ███████──────
+   sh                             ██───────
+   sh                              ███─────
+   sh                              ███─────
+   sh                              ██████─────
+   sh                              ███──────
+   py                                         ──████████████████████████─██████─██████──────
+   sh                                             █████───────
+   py                                              ████████████─────✗
+   node                                            ─███████████──────✗
+        0                                                                             143 ms
 ```
 
 The two `✗` marks are the losers of the race, stopped mid-computation. The
@@ -433,7 +434,7 @@ construct rather than a page of glue.
 - **A plan instead of a transcript.** An agent that writes a Kotlysh task has
   produced code a person can read, diff, approve and run again, not a stream of
   one-off tool calls.
-- **Inspectable as data.** `"code"(hold)` declares a scriptlet without running
+- **Inspectable as data.** `"code"(defer)` declares a scriptlet without running
   it, so a plan can be built, reviewed and scheduled before anything executes.
 - **A handoff that survives the chat.** The file says which sessions hold
   state, which outputs feed later steps and which failures are tolerated. The
@@ -503,16 +504,19 @@ rules meet. They fit in one table:
 | a real line break | `\n` | a line break |
 | a Kotlin value, as data | a binding, or `${shLiteral(value)}` | the same |
 
-Five habits cover every case:
+For embedded source:
 
 - **Reach for `"""..."""`** whenever the code has quotes, backslashes, regexes
   or more than one line. Only `$` needs attention there.
 - **A `$` followed by a name or `{` is Kotlin.** Escape it when the interpreter
   should see it. Left bare, the Kotlin value becomes source code.
 - **Send data as data.** Use a binding in `py { }` and `node { }`. Elsewhere
-  use `shLiteral`, `pythonLiteral` or `jsLiteral`, which each return one
+  use `shLiteral`, `pythonLiteral`, `jsLiteral` or `rubyLiteral` to get one
   complete quoted literal: put it outside any quotes, and never use it for
   code or identifiers.
+- Kotlin 2.2 and later support multi-dollar strings (`$$"""..."""`), so a
+  single dollar sign can appear literally. On Kotlin 2.1, enable
+  `-Xmulti-dollar-interpolation` to use this syntax.
 - **Indent freely.** Common indentation is removed from a multiline scriptlet,
   so Python blocks keep their shape. Keep a here-document's closing word at the
   same indentation as the rest.
@@ -544,6 +548,9 @@ py {
   [Every case](#what-closes-a-session) is in the reference.
 - A scriptlet must finish its own background work, for example with `wait`:
   output that arrives later lands in another dispatch.
+- In a persistent Bash session, `set -e` can end the interpreter before it
+  reports a nonzero status. Use `set -o pipefail` and check the result with
+  `.orThrow()` where Kotlin should stop.
 - Shell commands inherit an empty stdin. `cat`, `read` or `ssh` see end of
   input; supply input with a pipe, redirection or here-document.
 
@@ -566,7 +573,7 @@ py {
 ```bash
 ./gradlew :kotlysh-samples:runHotspots -q     # the last step of the tour
 ./gradlew :kotlysh-samples:run                # shell, Python and Node together
-./gradlew :kotlysh-samples:runOrchestra -q    # thirteen interpreters, charted from their own trace
+./gradlew :kotlysh-samples:runOrchestra -q    # twelve interpreters, charted from their own trace
 ```
 
 ## Build and test
@@ -617,17 +624,24 @@ Exact behaviour, for looking things up.
 - A launch form (`launchSh` and its siblings) is an extension on
   `CoroutineScope` that returns its `Job` at once. Its body returns `Unit`.
 - Both take an optional coroutine `context` ahead of the body;
-  `Dispatchers.IO` is the default.
+  `Dispatchers.IO` is the default. Pass `cwd = projectDir` to choose the
+  working directory and `env = mapOf("MODE" to "test")` to override inherited
+  environment entries for that session.
 - The body's receiver is a `ShScope`, `PyScope`, `NodeScope`, `RubyScope` or
   `RuntimeScope`, each a `CoroutineScope`, so a reusable step is an extension
   on one of them:
   `suspend fun ShScope.branch() = "git branch --show-current"().orThrow().stdoutText`.
+- Nested runtime blocks use the innermost receiver. Qualify an outer scope
+  explicitly, for example `this@py.eval<Int>("total")` inside a nested `sh`.
 - `runtime.processId` in that scope is the interpreter's process id.
 - `sh` runs `/bin/bash --noprofile --norc`, so no profile or rc file is read.
-  `py`, `node` and `ruby` run `python3`, `node` and `ruby` from the JVM's
-  `PATH`: to use a virtual environment, start the JVM with it activated.
-- An interpreter that cannot be started makes the block throw `IOException`
-  before its body runs.
+  The other built-ins default to `python3`, `node` and `ruby`. Each accepts
+  an `executable` override. For example, `py(cwd = projectDir,
+  executable = ".venv/bin/python") { ... }` uses the project's virtual environment.
+- A failure in JVM process creation throws `IOException` before the body runs.
+  For a custom Bash executable, a shell launcher sets up the control pipe and
+  starts the selected executable once. It resolves bare names on the session's
+  `PATH`. A failure in that launcher can surface on the first dispatch.
 
 ### Scriptlets
 
@@ -649,13 +663,13 @@ are described under
   and line endings become LF. A single-line string is sent unchanged.
 - **Queueing.** Dispatches started concurrently in one session run in turn.
   The wait counts against each one's `timeout`.
-- **Holding.** `"code"(hold)` returns a `HeldScriptlet` without touching the
+- **Deferring.** `"code"(defer)` returns a `HeldScriptlet` without touching the
   session: `script` is the trimmed source and `runtime` the name of the
   runtime whose block it was written in. It can leave its block and run any
   number of times, in any session of that runtime. A session of another
-  runtime rejects it with `IllegalArgumentException` and stays usable. The
-  `hold` modifier is unrelated to the bridge call
-  [`hold(expression) { }`](#the-typed-bridge).
+  runtime rejects it with `IllegalArgumentException` and stays usable.
+  `HeldScriptlet(spec, source)` constructs one directly. The bridge call
+  [`hold(expression) { }`](#the-typed-bridge) retains a live foreign object.
 
 ### Runtime notes
 
@@ -687,6 +701,7 @@ Only the last column [closes the session](#what-closes-a-session).
 | `shLiteral(value)` | one single-quoted Bash word; line breaks in the value survive indentation trimming | NUL and unpaired surrogates, with `IllegalArgumentException` |
 | `pythonLiteral(value)` | a double-quoted Python string expression, with quotes, backslashes and control characters escaped | nothing |
 | `jsLiteral(value)` | the same, for JavaScript | nothing |
+| `rubyLiteral(value)` | a double-quoted Ruby string with interpolation escaped | unpaired surrogates |
 
 Inside another string, a template, a regular expression, a here-document or a
 comment, the surrounding grammar applies and the value can still run as code.
@@ -771,6 +786,10 @@ namespace.
   one line, or call `.trimIndent()` on it.
 - The value travels apart from stdout and stderr, so nothing printed can alter
   it. What was printed is in `execution`.
+- `py` and `node` take a `json` codec, for example
+  `py(json = Json { ignoreUnknownKeys = true }) { ... }`. The default is
+  `Json`. Pass `json = codec` on `value`, `store`, `eval`, `evaluate` or
+  `read` to override it for one call.
 - `T` is decoded with kotlinx.serialization. A returned `JsonElement` is
   read-only at every depth.
 
@@ -859,8 +878,7 @@ Bridge calls throw; they never return a failed result.
 | A released reference, or one from another session | `IllegalStateException` or `IllegalArgumentException`, before dispatch |
 | The expression raises, or its value cannot cross as JSON | `RuntimeCallException` |
 | A deadline expires | `RuntimeCallException` |
-| The value does not fit `T` in `eval` or `evaluate` | `RuntimeDecodeException` |
-| The snapshot does not fit `T` in `read` | the decoder's own exception |
+| The value does not fit `T` in `eval`, `evaluate` or `read` | `RuntimeDecodeException` |
 | The response exceeds the [size limits](#response-limits) | `IllegalStateException` |
 | The caller is cancelled | `CancellationException` |
 
@@ -1216,15 +1234,18 @@ Every dispatch and process call takes `timeout` (30 seconds), `idleTimeout`
 ### `nativeSh`
 
 ```kotlin
-nativeSh {
+val where = nativeSh {
     "cd /tmp"()
-    val where = "pwd"(timeout = 5.seconds).stdoutText
+    "pwd"(timeout = 5.seconds).stdoutText
 }
 ```
 
 The receiver is a `NativeShellSession`, which can also be created directly and
 is `AutoCloseable`. Invoking a string dispatches it and returns a
-`NativeShellResult`.
+`NativeShellResult`. The block returns the value of its final expression.
+The shell reads scriptlets on a separate descriptor. A command such as `cat`
+sees end of input unless the scriptlet supplies its own redirection. An
+unclosed quote fails that dispatch and leaves the session available.
 
 - Working directory, variables and functions persist between dispatches.
 - A nonzero exit code is returned, not thrown, and leaves the session usable.
@@ -1294,6 +1315,12 @@ It counts bytes where the JVM library counts characters.
   them, and do not enable automatic `SIGCHLD` reaping.
 
 ## Stability
+
+Recompile callers built against the preceding JVM API. Replace the old
+scriptlet modifier `hold` with `defer` and read captured text with
+`result.stdoutText` or `transform(result.stdoutText)` in place of `drain`.
+Java callers using removed constructor or copy overloads need the full
+argument list.
 
 Kotlysh is pre-1.0, and any release can change the API. These parts are meant
 to hold from 1.0:
